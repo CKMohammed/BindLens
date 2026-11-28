@@ -125,6 +125,16 @@ footer .au{opacity:.22;font-size:11px}
 .side.go i{background:var(--accent);box-shadow:0 12px 24px -12px rgba(194,51,122,.7)}.side.go svg{stroke:#fff}
 .side.ex i{background:#fff;box-shadow:inset 0 0 0 1.5px var(--accent)}.side.ex svg{stroke:var(--accent);fill:var(--accent)}
 .side:hover i{transform:scale(1.08)}
+.pcard{position:fixed;right:28px;bottom:28px;z-index:30;width:290px;box-sizing:border-box;padding:16px 18px;border-radius:20px;background:#fff;box-shadow:0 24px 60px -30px rgba(23,21,31,.5),0 0 0 1px rgba(0,0,0,.05);opacity:0;visibility:hidden;transform:translateY(12px);transition:opacity .4s,transform .4s cubic-bezier(.2,.7,.2,1),visibility 0s .4s}
+.pcard.on{opacity:1;visibility:visible;transform:none;transition:opacity .4s,transform .4s cubic-bezier(.2,.7,.2,1)}
+.pcard .ph{display:flex;justify-content:space-between;align-items:center;margin:0 22px 8px 0}.pcard .ph b{font-size:15px}.pcard .ph span{font-size:11px;font-weight:700;color:var(--accent);background:#FDEFF5;padding:3px 8px;border-radius:999px;letter-spacing:.02em}
+.pcard .row{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid #F1EDF2;font-size:14px;color:var(--ink)}.pcard .row span{color:var(--muted)}.pcard .row:hover span{color:var(--ink)}
+.pcard .row.hi b{color:var(--accent)}
+.pcard .pgo{display:block;text-align:center;margin-top:10px;background:var(--ink);color:#fff;font-weight:600;font-size:13.5px;padding:10px;border-radius:999px;transition:background .2s}.pcard .pgo:hover{background:var(--accent)}
+.pcard .px{position:absolute;top:12px;right:12px;width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:#aaa;font-size:12px;cursor:pointer}.pcard .px:hover{background:#F4F1F5;color:var(--ink)}
+.ppill{display:none}
+@media (max-width:700px){.pcard{left:16px;right:16px;bottom:70px;width:auto}.ppill{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:30;display:none;border:0;border-radius:999px;background:var(--ink);color:#fff;font:600 13px Inter,system-ui,sans-serif;padding:10px 16px;box-shadow:0 14px 30px -14px rgba(23,21,31,.7)}.ppill.on{display:block}}
+
 .pp{position:relative;display:inline-flex}
 .pop{position:absolute;top:calc(100% + 14px);left:50%;width:560px;transform:translate(-50%,6px);background:#fff;border-radius:22px;padding:18px;box-shadow:0 30px 70px -30px rgba(23,21,31,.5),0 0 0 1px rgba(0,0,0,.05);display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;opacity:0;visibility:hidden;transition:opacity .2s,transform .2s,visibility 0s .2s;text-align:left;color:var(--ink);z-index:20}
 .pop:before{content:"";position:absolute;top:-20px;left:0;right:0;height:20px}
@@ -249,6 +259,7 @@ footer .au{opacity:.22;font-size:11px}
 <p class="note" style="padding-bottom:0">Windows 10 y 11, desde la Microsoft Store: sin avisos y con actualizaciones automáticas.</p>
 </div></section>
 
+<aside class="pcard" id="pcard" aria-label="Precios"><button class="px" type="button" aria-label="Cerrar">✕</button><div class="ph"><b>Precios</b><span>7 DÍAS GRATIS</span></div><a class="row" href="#pricing"><span>Gratis · leer</span><b>0 €</b></a><a class="row hi" href="#pricing"><span>Pro · 2 dispositivos</span><b>7 €/mes</b></a><a class="row" href="#pricing"><span>Instituciones</span><b>desde 30 €</b></a><a class="pgo" href="/app/">Empezar gratis</a></aside><button class="ppill" id="ppill" type="button">Precios · 7 días gratis</button>
 <footer><div class="wrap">
 <a class="brand" href="#"><img src="../img/icon.png" alt=""><b>Bind<span>Lens</span></b></a>
 <div class="fl"><a href="mailto:support@bindlens.com">support@bindlens.com</a><a href="/app/privacy.es.html">Privacidad</a><a href="/app/terms.es.html">Condiciones</a><a href="/" onclick="try{localStorage.setItem('bl_lang','en')}catch(e){}">English</a></div>
@@ -295,5 +306,6 @@ f.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.prev
 v.addEventListener('timeupdate',function(){if(cur!==null&&(v.currentTime>=S[cur][1]||v.currentTime<S[cur][0]-0.5))v.currentTime=S[cur][0]})})();
 </script>
 <script>document.querySelectorAll(".pp").forEach(function(pp){pp.querySelectorAll(".pop a").forEach(function(a){a.addEventListener("click",function(){a.blur();pp.classList.add("off")})});pp.addEventListener("mouseleave",function(){pp.classList.remove("off")})});</script>
+<script>(function(){var c=document.getElementById("pcard"),pl=document.getElementById("ppill");if(!c)return;var k="bl-pcard-"+new Date().toISOString().slice(0,10),no=false,sm=matchMedia("(max-width:700px)"),inP=false,open=false;try{no=!!localStorage.getItem(k)}catch(e){}function up(){var show=!no&&!inP;if(sm.matches){pl.classList.toggle("on",show&&!open);c.classList.toggle("on",show&&open)}else{pl.classList.remove("on");c.classList.toggle("on",show)}}c.querySelector(".px").addEventListener("click",function(){no=true;try{localStorage.setItem(k,"1")}catch(e){}up()});pl.addEventListener("click",function(){open=true;up()});c.querySelectorAll("a").forEach(function(a){a.addEventListener("click",function(){open=false;setTimeout(up,0)})});var p=document.getElementById("pricing"),d=document.getElementById("download");if(window.IntersectionObserver&&p){var vis={};var io=new IntersectionObserver(function(es){es.forEach(function(e){vis[e.target.id]=e.isIntersecting});inP=!!(vis.pricing||vis.download);up()},{threshold:0.15});io.observe(p);if(d)io.observe(d)}sm.addEventListener&&sm.addEventListener("change",up);setTimeout(up,1500)})();</script>
 </body>
 </html>
