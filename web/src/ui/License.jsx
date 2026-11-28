@@ -17,7 +17,7 @@ export function License({ why }) {
   const em = (store.value && store.value.user && store.value.user.email) || "";
   const buy = (url) => {
     if (!url) { toast(_t("The shop opens very soon.")); return; }
-    window.open(url + (url.includes("?") ? "&" : "?") + "checkout[email]=" + encodeURIComponent(em), "_blank", "noopener");
+    window.open(url + (url.includes("?") ? "&" : "?") + "email=" + encodeURIComponent(em), "_blank", "noopener");
   };
   const status = p === "pro" ? _t("BindLens Pro is on.") : p === "inst" ? _t("BindLens Pro for institutions is on.")
     : p === "trial" ? _t("Trial: {0} days left - everything is on.", left) : p === "demo" ? _t("Example library: everything is on.")
@@ -72,7 +72,7 @@ export function License({ why }) {
         </div>
       </div>}
       {msg && <p class="small" style={{ marginBottom: 0 }}>{msg}</p>}
-      <p class="tiny muted" style={{ marginBottom: 0 }}>{_t("Payments by Lemon Squeezy, with VAT. Cancel any time. Reading your books is always free.")}</p>
+      <p class="tiny muted" style={{ marginBottom: 0 }}>{_t("Payments by Dodo Payments, with VAT. Cancel any time. Reading your books is always free.")}</p>
     </Dialog>
   );
 }

@@ -2359,5 +2359,6 @@ export default {
  "Something did not work.": "Algo no ha funcionado.",
  "Your documents and marks are safe.": "Tus documentos y tus marcas están a salvo.",
  "Reload": "Recargar",
- "Click outside to keep · Esc to undo": "Haz clic fuera para guardar · Esc para deshacer"
+ "Click outside to keep · Esc to undo": "Haz clic fuera para guardar · Esc para deshacer",
+ "Payments by Dodo Payments, with VAT. Cancel any time. Reading your books is always free.": "Pagos con Dodo Payments, con IVA. Cancela cuando quieras. Leer tus libros siempre es gratis."
 };

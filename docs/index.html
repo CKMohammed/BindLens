@@ -101,6 +101,13 @@ nav .pill{font-size:13px;padding:8px 16px}
 .big svg{width:40px;height:40px;margin:0 auto 30px;display:block;fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 /* download */
 .dl{padding:130px 24px}
+.price .pl{margin:14px auto 0;max-width:560px;font-size:19px;line-height:1.45;color:var(--muted);text-align:center}
+.price .grid{margin-top:48px}
+.amt{font-size:36px;font-weight:700;letter-spacing:-.03em;line-height:1.1}.amt small{font-size:15px;font-weight:500;color:var(--muted)}
+.price ul{list-style:none;padding:0;margin:6px 0 10px;color:var(--muted);font-size:15px;line-height:1.75}
+.prod.hi{box-shadow:inset 0 0 0 2px var(--accent),0 24px 48px -30px rgba(194,51,122,.55)}
+
+
 .dl h2{text-align:center;margin-bottom:44px;font-size:clamp(32px,4vw,48px);line-height:1.05;letter-spacing:-.035em}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
 .prod{background:#fff;border-radius:26px;padding:44px 32px 40px;display:flex;flex-direction:column;gap:12px;text-align:center;align-items:center;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
@@ -166,7 +173,7 @@ footer .au{opacity:.22;font-size:11px}
 <body>
 <nav aria-label="BindLens"><div class="wrap">
 <a class="brand" href="#"><img src="img/icon.png" alt=""><b>Bind<span>Lens</span></b></a>
-<div class="links"><a href="#read">Read</a><a href="#mark">Mark</a><a href="#find">Find</a><a href="#private">Privacy</a><a href="#download">Download</a></div>
+<div class="links"><a href="#read">Read</a><a href="#mark">Mark</a><a href="#find">Find</a><a href="#private">Privacy</a><a href="#pricing">Prices</a><a href="#download">Download</a></div>
 <a class="lang" href="/es/" onclick="try{localStorage.setItem('bl_lang','es')}catch(e){}">Español</a>
 <a class="pill" href="/app/?start=google">Start</a>
 </div></nav>
@@ -211,6 +218,16 @@ footer .au{opacity:.22;font-size:11px}
 </div></section>
 
 
+<section class="dl price" id="pricing"><div class="wrap">
+<h2>Simple prices.</h2><p class="l pl">7 days free with everything. After that, reading your books and seeing your marks stays free.</p>
+<div class="grid">
+<div class="prod"><h3>Free</h3><div class="amt">€0</div><ul><li>AZBook Reader for Windows</li><li>Read and see your marks on the web</li><li>Your documents, always yours</li></ul><a class="pill ghost" href="/download/bookreader/">Download</a></div>
+<div class="prod hi"><h3>BindLens Pro</h3><div class="amt">€7 <small>/ month</small></div><small>or €70 a year: 2 months free</small><ul><li>Computer and phone (2 devices)</li><li>Mark, edit, sign and scan</li><li>Reports, search and expiry dates</li></ul><a class="pill" href="/app/">Start 7 days free</a></div>
+<div class="prod"><h3>Institutions</h3><div class="amt">from €30 <small>/ month</small></div><small>10, 25 or 50 devices</small><ul><li>Everything in Pro for your team</li><li>Your logo and colours on every report</li><li>Help to get started</li></ul><a class="pill ghost" href="mailto:support@bindlens.com?subject=BindLens%20demo">Ask for a demo</a></div>
+</div>
+<p class="note" style="padding-bottom:0">Secure payments with Dodo Payments. Cancel any time.</p>
+</div></section>
+
 <section class="dl" id="download"><div class="wrap">
 <h2>Choose how to read.</h2>
 <div class="grid">
@@ -218,7 +235,7 @@ footer .au{opacity:.22;font-size:11px}
 <div class="prod"><img src="img/icon.png" alt=""><h3>BindLens for Windows</h3><p>Every feature, offline, with your folders.</p><small>Windows 10 and 11</small><a class="pill" href="/download/windows/">Download</a></div>
 <div class="prod"><img src="img/bookreader.svg" alt=""><h3>AZBook Reader</h3><p>Just read, mark and make reports. With a PIN.</p><small>Windows 10 and 11</small><a class="pill" href="/download/bookreader/">Download</a></div>
 </div>
-<p class="note" style="padding-bottom:0">Windows 10 and 11. If Windows says it protected your PC: More info, then Run anyway.</p>
+<p class="note" style="padding-bottom:0">Windows 10 and 11, from the Microsoft Store: no warnings and automatic updates.</p>
 </div></section>
 
 <footer><div class="wrap">

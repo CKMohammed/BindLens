@@ -97,6 +97,13 @@ nav .pill{font-size:13px;padding:8px 16px}
 .big svg{width:40px;height:40px;margin:0 auto 30px;display:block;fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 /* download */
 .dl{padding:130px 24px}
+.price .pl{margin:14px auto 0;max-width:560px;font-size:19px;line-height:1.45;color:var(--muted);text-align:center}
+.price .grid{margin-top:48px}
+.amt{font-size:36px;font-weight:700;letter-spacing:-.03em;line-height:1.1}.amt small{font-size:15px;font-weight:500;color:var(--muted)}
+.price ul{list-style:none;padding:0;margin:6px 0 10px;color:var(--muted);font-size:15px;line-height:1.75}
+.prod.hi{box-shadow:inset 0 0 0 2px var(--accent),0 24px 48px -30px rgba(194,51,122,.55)}
+
+
 .dl h2{text-align:center;margin-bottom:44px;font-size:clamp(32px,4vw,48px);line-height:1.05;letter-spacing:-.035em}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
 .prod{background:#fff;border-radius:26px;padding:44px 32px 40px;display:flex;flex-direction:column;gap:12px;text-align:center;align-items:center;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
@@ -162,7 +169,7 @@ footer .au{opacity:.22;font-size:11px}
 <body>
 <nav aria-label="BindLens"><div class="wrap">
 <a class="brand" href="#"><img src="../img/icon.png" alt=""><b>Bind<span>Lens</span></b></a>
-<div class="links"><a href="#read">Leer</a><a href="#mark">Marcar</a><a href="#find">Encontrar</a><a href="#private">Privacidad</a><a href="#download">Descargar</a></div>
+<div class="links"><a href="#read">Leer</a><a href="#mark">Marcar</a><a href="#find">Encontrar</a><a href="#private">Privacidad</a><a href="#pricing">Precios</a><a href="#download">Descargar</a></div>
 <a class="lang" href="/" onclick="try{localStorage.setItem('bl_lang','en')}catch(e){}">English</a>
 <a class="pill" href="/app/?start=google">Empezar</a>
 </div></nav>
@@ -207,6 +214,16 @@ footer .au{opacity:.22;font-size:11px}
 </div></section>
 
 
+<section class="dl price" id="pricing"><div class="wrap">
+<h2>Precios claros.</h2><p class="l pl">7 días gratis con todo. Después, leer tus libros y ver tus marcas sigue siendo gratis.</p>
+<div class="grid">
+<div class="prod"><h3>Gratis</h3><div class="amt">0 €</div><ul><li>AZBook Reader para Windows</li><li>Leer y ver tus marcas en la web</li><li>Tus documentos, siempre tuyos</li></ul><a class="pill ghost" href="/download/bookreader/">Descargar</a></div>
+<div class="prod hi"><h3>BindLens Pro</h3><div class="amt">7 € <small>/ mes</small></div><small>o 70 € al año: 2 meses gratis</small><ul><li>Ordenador y móvil (2 dispositivos)</li><li>Marcar, editar, firmar y escanear</li><li>Informes, búsqueda y fechas de caducidad</li></ul><a class="pill" href="/app/">Empezar 7 días gratis</a></div>
+<div class="prod"><h3>Instituciones</h3><div class="amt">desde 30 € <small>/ mes</small></div><small>10, 25 o 50 dispositivos</small><ul><li>Todo lo de Pro para tu equipo</li><li>Tu logo y tus colores en cada informe</li><li>Ayuda para empezar</li></ul><a class="pill ghost" href="mailto:support@bindlens.com?subject=Demo%20de%20BindLens">Pide una demo</a></div>
+</div>
+<p class="note" style="padding-bottom:0">Pagos seguros con Dodo Payments. Cancela cuando quieras.</p>
+</div></section>
+
 <section class="dl" id="download"><div class="wrap">
 <h2>Elige cómo leer.</h2>
 <div class="grid">
@@ -214,7 +231,7 @@ footer .au{opacity:.22;font-size:11px}
 <div class="prod"><img src="../img/icon.png" alt=""><h3>BindLens para Windows</h3><p>Todas las funciones, sin conexión, con tus carpetas.</p><small>Windows 10 y 11</small><a class="pill" href="/download/windows/">Descargar</a></div>
 <div class="prod"><img src="../img/bookreader.svg" alt=""><h3>AZBook Reader</h3><p>Solo leer, marcar e informes. Con PIN.</p><small>Windows 10 y 11</small><a class="pill" href="/download/bookreader/">Descargar</a></div>
 </div>
-<p class="note" style="padding-bottom:0">Windows 10 y 11. Si Windows dice que protegió tu PC: Más información y luego Ejecutar de todas formas.</p>
+<p class="note" style="padding-bottom:0">Windows 10 y 11, desde la Microsoft Store: sin avisos y con actualizaciones automáticas.</p>
 </div></section>
 
 <footer><div class="wrap">
