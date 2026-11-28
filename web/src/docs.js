@@ -15,7 +15,7 @@ const listeners = new Set();
 
 export function onDocChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 export function notifyChanged(fileId, what = "pages") { changed(fileId, what); }
-function changed(fileId, what) { for (const fn of listeners) try { fn(fileId, what); } catch (e) { console.warn(e); } }
+function changed(fileId, what, page) { for (const fn of listeners) try { fn(fileId, what, page); } catch (e) { console.warn(e); } }
 
 function touch(id) {
   const i = lru.indexOf(id);
@@ -180,27 +180,27 @@ window.addEventListener("beforeunload", (e) => {
 export async function addMark(file, page, spec) {
   const d = await getDoc(file);
   const i = await call("addAnnot", d.key, page, spec);
-  afterEdit(file.id);
+  afterEdit(file.id, "marks", page);
   return i;
 }
 
 export async function editMark(file, page, i, change) {
   const d = await getDoc(file);
   await call("updateAnnot", d.key, page, i, change);
-  afterEdit(file.id);
+  afterEdit(file.id, "marks", page);
 }
 
 export async function copyMark(file, page, i) {
   const d = await getDoc(file);
   const n = await call("copyAnnot", d.key, page, i);
-  afterEdit(file.id);
+  afterEdit(file.id, "marks", page);
   return n;
 }
 
 export async function deleteMark(file, page, i) {
   const d = await getDoc(file);
   await call("deleteAnnot", d.key, page, i);
-  afterEdit(file.id);
+  afterEdit(file.id, "marks", page);
 }
 
 export async function marksOn(file, page) {
@@ -213,11 +213,12 @@ export async function allMarks(file) {
   return readOnce(file, (key, d) => d.isPDF ? call("allAnnots", key) : []);
 }
 
-export function afterEdit(fileId, what = "marks") {
+// a change: saved soon; with its page, only that page is drawn again (1.0: much faster on big documents)
+export function afterEdit(fileId, what = "marks", page) {
   undoStack.value = [fileId, ...undoStack.value.filter(x => x !== fileId)].slice(0, 50);
   redoStack.value = [];
   markDirty(fileId);
-  changed(fileId, what);
+  changed(fileId, what, page);
 }
 
 export async function undo() {

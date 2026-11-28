@@ -21531,8 +21531,8 @@ class App:
                 "Windows' own - " + getattr(self, "_ownbar_why", "the frame starts under it")
             tk.Label(d, text=f"Title bar: {bar_}\nRunning from: {APP_DIR}", font=self.F(8), bg=T["panel"],
                      fg=T["muted"], wraplength=380, justify="center").pack(padx=30, pady=(8, 0))
-        tk.Label(d, text="© 2026 M. Chahboune Kadi", font=self.F(8), bg=T["panel"], fg=T["muted"],
-                 justify="center", wraplength=380).pack(padx=30, pady=(12, 0))
+        tk.Label(d, text="© 2026 M. Chahboune Kadi", font=self.F(7), bg=T["panel"], fg=mix(T["muted"], T["panel"], 0.78),
+                 justify="center", wraplength=380).pack(padx=30, pady=(12, 0))   # 1.0: barely visible
         web = tk.Label(d, text="bindlens.com", font=self.F(9, "bold"), bg=T["panel"], fg=self.accent, cursor="hand2")
         web.pack(pady=(10, 0))                          # 1.0: the website (and BindLens Web, in your browser)
         web.bind("<Button-1>", lambda e: __import__("webbrowser").open("https://bindlens.com"))
@@ -51716,7 +51716,7 @@ class App:
             return
         # 1.0: the author, in the corner, almost the colour of the frame - you have to look to see it
         nm_ = st.create_text(W - 6, self.ST_H / 2, text="M. Chahboune Kadi", anchor="e", font=(self.family, 6),
-                             fill=mix(sub, self.T["bg"], 0.74))
+                             fill=mix(sub, self.T["bg"], 0.88))
         nb_ = st.bbox(nm_)
         wt = st.create_text((nb_[0] - 12) if nb_ else W - 14, self.ST_H / 2, text=self.where_lbl.text, anchor="e",
                             font=f, fill=sub)

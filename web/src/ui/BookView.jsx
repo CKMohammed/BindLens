@@ -317,7 +317,7 @@ function fileMenu(e, book, f) {
 
 function MarksList({ book }) {
   const [list, setList] = useState(null);
-  const vs = book.files.map(f => docState.value[f.id]?.v || 0).join();
+  const vs = book.files.map(f => (docState.value[f.id]?.v || 0) + "." + (docState.value[f.id]?.mv || 0)).join();
   useEffect(() => {
     let alive = true;
     (async () => {

@@ -61,7 +61,7 @@ export class DriveStore {
 
   async signInGoogle(silent) {
     await loadGoogle();
-    const hint = localStorage.getItem("bl_email") || undefined;
+    let hint; try { hint = localStorage.getItem("bl_email") || undefined; } catch (e) {}
     await new Promise((resolve, reject) => {
       this.tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: CLIENT_ID,
@@ -369,7 +369,7 @@ export class DriveStore {
     const copy = bytes.slice ? bytes.slice(0) : bytes;
     await idb.set("kv", "outbox:" + file.id, { id: file.id, name: file.name, mime: file.mime, bytes: copy, at: Date.now() });
     idb.set("files", file.id + ":" + (file.md5 || file.modified || ""), copy);
-    const list = new Set(JSON.parse(localStorage.getItem("bl_outbox") || "[]")); list.add(file.id);
+    let list; try { list = new Set(JSON.parse(localStorage.getItem("bl_outbox") || "[]")); } catch (e) { list = new Set(); } list.add(file.id);
     try { localStorage.setItem("bl_outbox", JSON.stringify([...list])); } catch (e) {}
     this.onQueue && this.onQueue(list.size);
     return { ...file };
@@ -396,7 +396,7 @@ export class DriveStore {
   canStartOffline() { try { return !!(localStorage.getItem("bl_user") && localStorage.getItem("bl_root")); } catch (e) { return false; } }
   startOffline() {
     this.offline = true;
-    this.user = JSON.parse(localStorage.getItem("bl_user"));
+    try { this.user = JSON.parse(localStorage.getItem("bl_user")); } catch (e) { this.user = null; }
     if (this.user) this.user.name = shortName(this.user.name);
     { const r0 = localStorage.getItem("bl_root"); this.rootId = r0 && r0 !== "-" ? r0 : null; this.myRoot = localStorage.getItem("bl_myroot") || null; }
   }

@@ -2355,5 +2355,9 @@ export default {
  "Only the cells you change go back to Google; formulas start with =.": "Solo se guardan en Google las celdas que cambias; las fórmulas empiezan por =.",
  "Edit the cells here": "Editar las celdas aquí",
  "Not saved yet": "Aún no guardado",
- "It cannot be edited here now:": "Ahora no se puede editar aquí:"
+ "It cannot be edited here now:": "Ahora no se puede editar aquí:",
+ "Something did not work.": "Algo no ha funcionado.",
+ "Your documents and marks are safe.": "Tus documentos y tus marcas están a salvo.",
+ "Reload": "Recargar",
+ "Click outside to keep · Esc to undo": "Haz clic fuera para guardar · Esc para deshacer"
 };

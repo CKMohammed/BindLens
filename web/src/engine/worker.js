@@ -117,6 +117,39 @@ function textWidth(font, s, size) {
   return w * size;
 }
 
+// the font program a PDF font carries inside (its FontFile), found by its name in the page's fonts
+const bareName = (n) => String(n || "").replace(/^[A-Z]{6}\+/, "").toLowerCase();
+function ownFont(d, res, fonts, name, text) {
+  try {
+    d.fontCache = d.fontCache || new Map();
+    const want = bareName(name);
+    let hit = d.fontCache.get(want);
+    if (hit === undefined) {
+      hit = null;
+      fonts.forEach((fo) => {
+        if (hit) return;
+        try {
+          const f = fo.resolve ? fo.resolve() : fo;
+          if (bareName(f.get("BaseFont").asName()) !== want && !bareName(f.get("BaseFont").asName()).startsWith(want)) return;
+          let desc = f.get("FontDescriptor");
+          if (desc.isNull()) { const kids = f.get("DescendantFonts"); if (kids.isArray() && kids.length) desc = kids.get(0).get("FontDescriptor"); }
+          if (desc.isNull()) return;
+          for (const k of ["FontFile2", "FontFile", "FontFile3"]) {
+            const ff = desc.get(k);
+            if (ff && !ff.isNull() && ff.isStream()) { hit = new mupdf.Font(want, ff.readStream()); break; }
+          }
+        } catch (e) { /* a font we cannot read: the standard fonts are used */ }
+      });
+      d.fontCache.set(want, hit);
+    }
+    if (!hit) return null;
+    for (const ch of String(text)) { const c = ch.codePointAt(0); if (c > 255 || (c > 32 && !hit.encodeCharacter(c))) return null; }
+    const fname = "BLO" + want.replace(/[^a-z0-9]/g, "").slice(0, 24);
+    if (fonts.get(fname).isNull()) fonts.put(fname, d.pdf.addSimpleFont(hit, "Latin"));
+    return fname;
+  } catch (e) { return null; }
+}
+
 function addTextToPage(d, pageIndex, items, cover) {
   // items: [{x, y (baseline, page coords from the top), text, size, family, bold, italic, color:[r,g,b]}]
   const page = d.pdf.loadPage(pageIndex);
@@ -138,12 +171,16 @@ function addTextToPage(d, pageIndex, items, cover) {
     cs += `${cr.toFixed(3)} ${cg.toFixed(3)} ${cb.toFixed(3)} rg ${Math.min(a[0], b[0]).toFixed(2)} ${Math.min(a[1], b[1]).toFixed(2)} ${Math.abs(b[0] - a[0]).toFixed(2)} ${Math.abs(b[1] - a[1]).toFixed(2)} re f\n`;
   }
   for (const it of items) {
-    const fam = BASE14[it.family] ? it.family : "sans";
-    const base = BASE14[fam][(it.bold ? 1 : 0) + (it.italic ? 2 : 0)];
-    const fname = "BLW" + base.replace(/[^A-Za-z]/g, "");
-    if (fonts.get(fname).isNull()) {
-      const f = d.pdf.addSimpleFont(new mupdf.Font(base), "Latin");
-      fonts.put(fname, f);
+    // 1.0: the document's own font, when it has every letter of the new words (so the line looks as before)
+    let fname = it.fontName ? ownFont(d, res, fonts, it.fontName, it.text) : null;
+    if (!fname) {
+      const fam = BASE14[it.family] ? it.family : "sans";
+      const base = BASE14[fam][(it.bold ? 1 : 0) + (it.italic ? 2 : 0)];
+      fname = "BLW" + base.replace(/[^A-Za-z]/g, "");
+      if (fonts.get(fname).isNull()) {
+        const f = d.pdf.addSimpleFont(new mupdf.Font(base), "Latin");
+        fonts.put(fname, f);
+      }
     }
     const [r, g, b] = it.color || [0, 0, 0];
     const px = inv[0] * it.x + inv[2] * it.y + inv[4];
@@ -922,7 +959,7 @@ const api = {
       : (/times|serif|roman|georgia|garamond|cambria/i.test(f.name || "") && !/sans/i.test(f.name || "")) || f.family === "serif" ? "serif" : "sans";
     return { bbox: best.bbox, text: best.text, x: best.x, y: best.y, size: f.size || 11, family: fam,
       bold: f.weight === "bold" || /bold/i.test(f.name || ""), italic: f.style === "italic" || /italic|oblique/i.test(f.name || ""),
-      color };
+      color, fontName: f.name || "" };
   },
 
   search(key, needle) {

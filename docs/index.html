@@ -113,6 +113,7 @@ footer{border-top:1px solid var(--line)}
 footer .wrap{padding-top:40px;padding-bottom:40px;display:flex;gap:28px 40px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
 footer .fl{flex:1;display:flex;gap:24px;flex-wrap:wrap}
 footer a:hover{color:var(--ink)}
+footer .au{opacity:.22;font-size:11px}
 /* a tablet held up, floating a little: the app full screen inside */
 .stagewrap{display:flex;align-items:center;justify-content:center;gap:clamp(18px,3vw,48px);padding:0 16px}
 .side{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--accent);width:96px;text-align:center}
@@ -223,7 +224,7 @@ footer a:hover{color:var(--ink)}
 <footer><div class="wrap">
 <a class="brand" href="#"><img src="img/icon.png" alt=""><b>Bind<span>Lens</span></b></a>
 <div class="fl"><a href="mailto:support@bindlens.com">support@bindlens.com</a><a href="/app/privacy.html">Privacy</a><a href="/app/terms.html">Terms</a><a href="/es/" onclick="try{localStorage.setItem('bl_lang','es')}catch(e){}">Español</a></div>
-<span>BindLens 1.0 · © 2026 M. Chahboune Kadi</span>
+<span>BindLens 1.0 <span class="au">· © 2026 M. Chahboune Kadi</span></span>
 </div></footer>
 <script>
 /* Start: the sign-in appears in the tablet (Google Drive or OneDrive) instead of a new page */

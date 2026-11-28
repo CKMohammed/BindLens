@@ -88,9 +88,14 @@ export function bumpDoc(id) {
   if (d) setDoc(id, { v: (d.v || 0) + 1 });
 }
 
-onDocChange(async (id, what) => {
+onDocChange(async (id, what, page) => {
   const d = docState.value[id];
   if (!d) return;
+  if (what === "marks" && typeof page === "number") {
+    // only that page is drawn again; the lists of marks (mv) are read again
+    setDoc(id, { pv: { ...(d.pv || {}), [page]: ((d.pv || {})[page] || 0) + 1 }, mv: (d.mv || 0) + 1 });
+    return;
+  }
   if (what === "pages") {
     try {
       const f = fileFor(id);
@@ -249,7 +254,7 @@ async function pageMenu(e, file, page, p, readOnly, marks, setEdit, k) {
       m.rot && { label: _t("Put it straight again"), icon: "undo", run: async () => { await editMark(file, page, m.i, { rotateBy: -m.rot }); await reselect(file, page, m.i); } },
       white && { label: _t("Erase the text under it for good..."), icon: "eraser", run: async () => {
         if (!(await confirm(_t("Erase the text under it for good?"), _t("The words and pictures under it are taken out of the PDF, so nobody can copy or find them."), { ok: _t("Erase for good"), danger: true }))) return;
-        const doc = await getDoc(file); await call("eraseArea", doc.key, page, m.rect, false, m.i); afterEdit(file.id, "pages"); selectedMark.value = null;
+        const doc = await getDoc(file); await call("eraseArea", doc.key, page, m.rect, false, m.i); afterEdit(file.id, "marks", page); selectedMark.value = null;
       } },
       "-",
       { label: white ? _t("Delete (show the text again)") : _t("Delete"), icon: "trash", danger: true, run: async () => { await deleteMark(file, page, m.i); selectedMark.value = null; } },
@@ -278,7 +283,7 @@ async function pageMenu(e, file, page, p, readOnly, marks, setEdit, k) {
     { label: _t("Change the text of the PDF here"), icon: "edit", run: () => { tool.value = "edit"; toast(_t("Click the line to change.")); } },
     !readOnly && { label: _t("Take all the marks off this page"), icon: "eraser", run: async () => {
       if (!(await confirm(_t("Take all the marks off this page?"), _t("Highlights, drawings, notes, stamps... Undo (Ctrl+Z) brings them back."), { ok: _t("Take them off"), danger: true }))) return;
-      const doc = await getDoc(file); await call("deleteAllAnnots", doc.key, page); afterEdit(file.id);
+      const doc = await getDoc(file); await call("deleteAllAnnots", doc.key, page); afterEdit(file.id, "marks", page);
     } },
     { label: _t("All pages (grid)"), icon: "grid", run: () => openPanel("pages", { fileId: file.id }) },
   ]);
@@ -301,7 +306,7 @@ function Overlay({ file, page, k, pw, ph, readOnly }) {
   const ts = textSel.value;
   const hits = searchHits.value;
 
-  useEffect(() => { setMarks(null); }, [d.v]);
+  useEffect(() => { setMarks(null); }, [d.v, d.pv && d.pv[page]]);
   useEffect(() => {
     const f = () => {
       const s = selectedMark.value;
@@ -581,7 +586,7 @@ function Overlay({ file, page, k, pw, ph, readOnly }) {
   };
 
   const commit = async (ed, value, fmt) => {
-    setEdit(null);
+    setEdit(cur => cur === ed ? null : cur);          // a new box opened meanwhile stays open
     const v = (value || "").replace(/\s+$/, "");
     if (ed.kind === "edit") {
       const l0 = ed.line;
@@ -590,19 +595,20 @@ function Overlay({ file, page, k, pw, ph, readOnly }) {
       const l = fmt ? { ...l0, family: fmt.family, size: fmt.size, bold: fmt.bold, italic: fmt.italic, color: fmt.color || l0.color } : l0;
       const doc = await getDoc(file);
       await call("replaceText", doc.key, page, [l.bbox.x - 0.5, l.bbox.y, l.bbox.x + l.bbox.w + 0.5, l.bbox.y + l.bbox.h],
-        [{ x: l.x, y: l.y, text: v, size: l.size, family: l.family, bold: l.bold, italic: l.italic, color: l.color }]);
-      afterEdit(file.id, "pages");
+        [{ x: l.x, y: l.y, text: v, size: l.size, family: l.family, bold: l.bold, italic: l.italic, color: l.color,
+          fontName: same || (fmt && fmt.family === (l0.family || "sans") && !!fmt.bold === !!l0.bold && !!fmt.italic === !!l0.italic) ? l0.fontName : "" }]);
+      afterEdit(file.id, "marks", page);
       placed(file, page, -1, false);
       return;
     }
     if (!v.trim()) { if (ed.kind === "text" || ed.kind === "note") placed(file, page, -1, false); return; }
     const lines = v.split("\n");
     if (ed.kind === "text") {
-      const size = ed.size;
-      const wpt = Math.max(...lines.map(l => l.length)) * size * 0.56 + 8;
+      const size = (fmt && fmt.size) || ed.size;
+      const wpt = textWidth(lines, size) + 8;
       const hpt = lines.length * size * 1.25 + 6;
       const style = o.textStyle && o.textStyle !== "plain" ? { style: o.textStyle } : null;
-      await placed(file, page, await addMark(file, page, { type: "FreeText", rect: [ed.x, ed.y, ed.x + wpt + (style ? 12 : 0), ed.y + hpt + (style ? 8 : 0)], text: v, size, color: rgb(o.textColor || "#1E1C2B"), style }));
+      await placed(file, page, await addMark(file, page, { type: "FreeText", rect: [ed.x, ed.y, ed.x + wpt + (style ? 12 : 0), ed.y + hpt + (style ? 8 : 0)], text: v, size, color: (fmt && fmt.color) || rgb(o.textColor || "#1E1C2B"), style }));
     } else if (ed.kind === "note") {
       await placed(file, page, await addMark(file, page, { type: "FreeText", rect: [ed.x, ed.y, ed.x + ed.w, ed.y + Math.max(ed.h, lines.length * 16 + 14)], text: v, size: 12, color: [0.15, 0.13, 0.3], fill: rgb(o.paper || "#FFED8C"), subject: "Sticky note" }));
     }
@@ -690,9 +696,9 @@ function Overlay({ file, page, k, pw, ph, readOnly }) {
           </svg>
         );
       })()}
-      {edit && <InlineEdit ed={edit} k={k} onDone={async (v, fmt) => {
+      {edit && <InlineEdit key={edit.x + ":" + edit.y + ":" + edit.kind} ed={edit} k={k} onDone={async (v, fmt) => {
         if (edit.kind === "change") {
-          setEdit(null);
+          setEdit(cur => cur === edit ? null : cur);
           if (v !== edit.m.contents) await editMark(file, page, edit.m.i, { contents: v });
         } else commit(edit, v, fmt);
       }} />}
@@ -792,40 +798,62 @@ function FormLayer({ file, page, k, v }) {
   );
 }
 
+// how wide words are in the font the PDF writes them with (Helvetica) - so a text box fits its words
+let measureCtx = null;
+function textWidth(lines, size) {
+  try {
+    measureCtx = measureCtx || document.createElement("canvas").getContext("2d");
+    measureCtx.font = size + "px Helvetica, Arial, sans-serif";
+    return Math.max(...lines.map(l => measureCtx.measureText(l).width)) * 1.04;
+  } catch (e) { return Math.max(...lines.map(l => l.length)) * size * 0.56; }
+}
+
 // Ctrl+E: changing a line of the PDF's own text - a small bar over it to change its font, size, bold, italic, colour
 const FAMS = { sans: "Helvetica,Arial,sans-serif", serif: "'Times New Roman',Times,serif", mono: "'Courier New',Courier,monospace" };
 function InlineEdit({ ed, k, onDone }) {
   const ref = useRef();
   const done = useRef(false);
   const l = ed.line || {};
-  const [fmt, setFmt] = useState({ family: l.family || "sans", size: Math.round((l.size || ed.size || 11) * 10) / 10, bold: !!l.bold, italic: !!l.italic, color: l.color || null });
-  useEffect(() => { setTimeout(() => { ref.current?.focus(); if (ed.kind === "edit") ref.current?.select(); }, 20); }, []);
-  const finish = () => { if (done.current) return; done.current = true; onDone(ref.current.value, ed.kind === "edit" ? fmt : null); };
+  const o0 = toolOpts.value;
+  const setOpt = (key, v) => { toolOpts.value = { ...toolOpts.value, [key]: v }; };
+  const [fmt, setFmt] = useState(ed.kind === "text"
+    ? { family: "sans", size: o0.textSize || ed.size || 12, bold: false, italic: false, color: hexToRgb(o0.textColor || "#1E1C2B") }
+    : { family: l.family || "sans", size: Math.round((l.size || ed.size || 11) * 10) / 10, bold: !!l.bold, italic: !!l.italic, color: l.color || null });
+  // 1.0: what is written is kept however you leave the box (a click elsewhere, another tool, scrolling): no Enter needed
+  const val = useRef(ed.value || ""), fmtR = useRef(fmt);
+  fmtR.current = fmt;
+  const finish = () => { if (done.current) return; done.current = true; onDone(val.current, ed.kind === "edit" || ed.kind === "text" ? fmtR.current : null); };
+  useEffect(() => { setTimeout(() => { ref.current?.focus(); if (ed.kind === "edit") ref.current?.select(); grow(); }, 20); return () => finish(); }, []);
+  const grow = () => { const t = ref.current; if (!t) return; t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; };
+  const size = (v) => { const z = Math.max(4, Math.min(96, Math.round(v * 10) / 10)); setFmt({ ...fmt, size: z }); if (ed.kind === "text") setOpt("textSize", z); setTimeout(grow, 0); };
+  const colour = (c) => { setFmt({ ...fmt, color: hexToRgb(c) }); if (ed.kind === "text") setOpt("textColor", c); };
   const px = (v) => v * k * PT;
   const note = ed.kind === "note" || (ed.kind === "change" && ed.m?.subject === "Sticky note");
   const keep = (e) => e.preventDefault();          // the bar's buttons keep the words in focus
   const col = fmt.color ? "#" + fmt.color.map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("") : "#1E1C2B";
   return (
     <>
-    {ed.kind === "edit" && (
+    {(ed.kind === "edit" || ed.kind === "text") && (
       <div class="floatbar editbar" style={{ left: px(ed.x) + "px", top: Math.max(0, px(ed.y) - 46) + "px" }} onPointerDown={(e) => { e.stopPropagation(); keep(e); }}>
-        <b class="fl-name">{_t("Change text")}</b>
-        <span class="rseg">{[["sans", _t("Sans")], ["serif", _t("Serif")], ["mono", _t("Mono")]].map(([f, n]) => <button key={f} class={fmt.family === f ? "on" : ""} onPointerDown={keep} onClick={() => setFmt({ ...fmt, family: f })}>{n}</button>)}</span>
-        <span class="rseg"><button onPointerDown={keep} onClick={() => setFmt({ ...fmt, size: Math.max(4, Math.round((fmt.size - 0.5) * 10) / 10) })} title={_t("Smaller")}>−</button>
+        <b class="fl-name">{ed.kind === "edit" ? _t("Change text") : _t("Text")}</b>
+        {ed.kind === "edit" && <span class="rseg">{[["sans", _t("Sans")], ["serif", _t("Serif")], ["mono", _t("Mono")]].map(([f, n]) => <button key={f} class={fmt.family === f ? "on" : ""} onPointerDown={keep} onClick={() => setFmt({ ...fmt, family: f })}>{n}</button>)}</span>}
+        <span class="rseg"><button onPointerDown={keep} onClick={() => size(fmt.size - (fmt.size > 14 ? 2 : 1))} title={_t("Smaller")}>−</button>
           <button class="on" style={{ minWidth: 40 }} onPointerDown={keep}>{fmt.size}</button>
-          <button onPointerDown={keep} onClick={() => setFmt({ ...fmt, size: Math.round((fmt.size + 0.5) * 10) / 10 })} title={_t("Bigger")}>+</button></span>
-        <span class="rseg"><button class={fmt.bold ? "on" : ""} onPointerDown={keep} onClick={() => setFmt({ ...fmt, bold: !fmt.bold })} title={_t("Bold")}><b>B</b></button>
-          <button class={fmt.italic ? "on" : ""} onPointerDown={keep} onClick={() => setFmt({ ...fmt, italic: !fmt.italic })} title={_t("Italic")}><i style={{ fontFamily: "Georgia,serif" }}>I</i></button></span>
-        <span class="rsws">{["#1E1C2B", "#C2337A", "#1C7ED6", "#2B8A3E", "#E03131"].map(c => <button key={c} class={"rsw" + (col.toLowerCase() === c.toLowerCase() ? " on" : "")} style={{ background: c }} onPointerDown={keep} onClick={() => setFmt({ ...fmt, color: hexToRgb(c) })} title={_t("Colour")} />)}</span>
-        <span class="tiny muted">{_t("Enter to keep · Esc")}</span>
+          <button onPointerDown={keep} onClick={() => size(fmt.size + (fmt.size >= 14 ? 2 : 1))} title={_t("Bigger")}>+</button></span>
+        {ed.kind === "edit" && <span class="rseg"><button class={fmt.bold ? "on" : ""} onPointerDown={keep} onClick={() => setFmt({ ...fmt, bold: !fmt.bold })} title={_t("Bold")}><b>B</b></button>
+          <button class={fmt.italic ? "on" : ""} onPointerDown={keep} onClick={() => setFmt({ ...fmt, italic: !fmt.italic })} title={_t("Italic")}><i style={{ fontFamily: "Georgia,serif" }}>I</i></button></span>}
+        <span class="rsws">{["#1E1C2B", "#C2337A", "#1C7ED6", "#2B8A3E", "#E03131"].map(c => <button key={c} class={"rsw" + (col.toLowerCase() === c.toLowerCase() ? " on" : "")} style={{ background: c }} onPointerDown={keep} onClick={() => colour(c)} title={_t("Colour")} />)}</span>
+        <span class="tiny muted">{_t("Click outside to keep · Esc to undo")}</span>
       </div>
     )}
     <textarea ref={ref} class="inlineedit" defaultValue={ed.value}
       style={{ left: px(ed.x) + "px", top: px(ed.y) + "px", width: px(ed.w) + "px", minHeight: px(ed.h) + "px",
-        fontSize: px(ed.kind === "edit" ? fmt.size : ed.size) + "px", background: note ? (ed.paper || "#FFF1A8") : undefined,
+        fontSize: px(ed.kind === "edit" || ed.kind === "text" ? fmt.size : ed.size) + "px", background: note ? (ed.paper || "#FFF1A8") : undefined,
+        ...(ed.kind === "text" ? { minHeight: Math.max(px(ed.h), px(fmt.size * 1.5)) + "px", color: col } : {}),
         ...(ed.kind === "edit" ? { fontFamily: FAMS[fmt.family], fontWeight: fmt.bold ? 700 : 400, fontStyle: fmt.italic ? "italic" : "normal", color: col } : {}) }}
       placeholder={ed.kind === "note" ? _t("Write a note...") : ed.kind === "text" ? _t("Type here...") : ""}
       onPointerDown={(e) => e.stopPropagation()}
+      onInput={(e) => { val.current = e.currentTarget.value; grow(); }}
       onKeyDown={(e) => {
         if (e.key === "Escape") { done.current = true; onDone(ed.value); }
         if (e.key === "Enter" && (ed.kind === "edit" || e.ctrlKey || e.metaKey)) { e.preventDefault(); finish(); }
@@ -859,7 +887,7 @@ function DocBlock({ book, file, k, maxW, grid }) {
       {st.status !== "error" && pages.map((p, i) => (
         <div class="page" key={i} data-file={file.id} data-page={i} ref={i === 0 ? elRef : null}
           style={{ width: p.w * k * PT + "px", height: p.h * k * PT + "px" }}>
-          {st.status === "ready" && <PageCanvas file={file} page={i} w={p.w} h={p.h} k={k} v={st.v || 0} />}
+          {st.status === "ready" && <PageCanvas file={file} page={i} w={p.w} h={p.h} k={k} v={(st.v || 0) + "." + ((st.pv && st.pv[i]) || 0)} />}
           {st.status !== "ready" && i === 0 && <Opening file={file} />}
           {st.status !== "ready" && i > 0 && <div class="loading">{_t("Page")} {i + 1}</div>}
           {st.status === "ready" && !grid && !consult.value && <Overlay file={file} page={i} k={k} pw={p.w} ph={p.h} readOnly={st.readOnly} />}
@@ -1199,7 +1227,7 @@ function MarkMap({ scroller, files, k }) {
   const [marks, setMarks] = useState([]);
   const [box, setBox] = useState(null);
   const [, setTick] = useState(0);
-  const vs = files.map(f => docState.value[f.id]?.v || 0).join();
+  const vs = files.map(f => (docState.value[f.id]?.v || 0) + "." + (docState.value[f.id]?.mv || 0)).join();
   useEffect(() => {
     let alive = true;
     (async () => {

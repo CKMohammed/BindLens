@@ -222,7 +222,7 @@ export function Settings() {
       <Doing />
 
       <h3 style={{ margin: "22px 0 8px", font: "700 16px var(--f-display)" }}>{_t("About")}</h3>
-      <p class="small muted" style={{ margin: 0 }}>BindLens Web 1.0 · © 2026 M. Chahboune Kadi</p>
+      <p class="small muted" style={{ margin: 0 }}>BindLens Web 1.0 <span style={{ opacity: 0.25, fontSize: 11 }}>· © 2026 M. Chahboune Kadi</span></p>
       <div class="row wrap" style={{ marginTop: 8 }}>
         <button class="btn plain small" onClick={() => { panel.value = { type: "legal" }; }}><Icon n="info" size={16} />{_t("Licence, privacy and legal")}</button>
         <button class="btn plain small" onClick={() => { panel.value = { type: "welcome" }; }}><Icon n="sparkle" size={16} />{_t("Show the tour again")}</button>
