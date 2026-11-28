@@ -133,7 +133,8 @@ const pendingSave = new Set();
 const savers = new Map();
 
 function saverFor(fileId) {
-  if (!savers.has(fileId)) savers.set(fileId, debounce(() => saveNow(fileId), 1200));
+  // 1.0: a big document is saved a little later, so writing on it never waits for a save
+  if (!savers.has(fileId)) { const z = (fileFor(fileId) || {}).size || 0; savers.set(fileId, debounce(() => saveNow(fileId), z > 8e6 ? 5000 : z > 2e6 ? 2500 : 1200)); }
   return savers.get(fileId);
 }
 
@@ -252,7 +253,8 @@ export async function pageOp(file, fn, ...args) {
   const d = await getDoc(file);
   const pages = await call(fn, d.key, ...args);
   d.pages = pages;
-  afterEdit(file.id, "pages");
+  // pages added: the pages before them stay as they are drawn (1.0: adding a page is quick)
+  afterEdit(file.id, "pages", /^insert/.test(fn) && typeof args[0] === "number" ? args[0] : undefined);
   return pages;
 }
 

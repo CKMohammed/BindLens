@@ -102,7 +102,11 @@ onDocChange(async (id, what, page) => {
       const doc = await getDoc(f);
       const info = await call("info", doc.key);
       doc.pages = info.pages;
-      setDoc(id, { pages: info.pages, v: (d.v || 0) + 1 });
+      if (typeof page === "number") {
+        const pv = { ...(d.pv || {}) };
+        for (let i = page; i < info.pages.length; i++) pv[i] = (pv[i] || 0) + 1;
+        setDoc(id, { pages: info.pages, pv, mv: (d.mv || 0) + 1 });
+      } else setDoc(id, { pages: info.pages, v: (d.v || 0) + 1 });
     } catch (e) { bumpDoc(id); }
   } else bumpDoc(id);
 });

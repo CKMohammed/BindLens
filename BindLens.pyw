@@ -52228,14 +52228,14 @@ class App:
                     f_ = None
                 if f_ is None or inside(f_):
                     return                          # a menu of the bar is open, or the bar was clicked
-                close(False)
+                close(True)                         # 1.0: leaving the box keeps the change (no Enter needed)
             self.root.after(200, chk)
         en.bind("<Return>", lambda e: (close(True), "break")[1])
         en.bind("<Shift-Return>", lambda e: (close(True, True), "break")[1])
         en.bind("<KP_Enter>", lambda e: (close(True), "break")[1])
         en.bind("<Escape>", lambda e: (close(False), "break")[1])
         en.bind("<FocusOut>", focus_out)
-        self._et_close = lambda: close(False)
+        self._et_close = lambda: close(True)
 
     def _et_meta(self, s0, new, old, style=None):
         style = style or {}
@@ -52401,9 +52401,9 @@ class App:
         en.bind("<Return>", lambda e: (close(True), "break")[1])
         en.bind("<KP_Enter>", lambda e: (close(True), "break")[1])
         en.bind("<Escape>", lambda e: (close(False), "break")[1])
-        en.bind("<FocusOut>", lambda e: self.root.after(200, lambda: close(False) if self.root.focus_get() is not en
+        en.bind("<FocusOut>", lambda e: self.root.after(200, lambda: close(True) if self.root.focus_get() is not en
                                                          else None))
-        self._et_close = lambda: close(False)
+        self._et_close = lambda: close(True)
 
     def _et_mark(self, g, ln, s0, new, old, style=None):
         fi = self._require_pdf(g)
@@ -52483,7 +52483,7 @@ class App:
                 self._et_redo_mark(g, xref, text=t)
         en.bind("<Return>", lambda e: (close(True), "break")[1])
         en.bind("<Escape>", lambda e: (close(False), "break")[1])
-        en.bind("<FocusOut>", lambda e: self.root.after(150, lambda: close(False)))
+        en.bind("<FocusOut>", lambda e: self.root.after(150, lambda: close(True)))
 
     def _et_make_final(self, g, xref):
         """An edit mark made final: the old words removed from the document and the new ones written in the
