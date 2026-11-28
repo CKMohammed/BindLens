@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import { Dialog } from "./dialogs.jsx";
 import { Icon } from "./icons.jsx";
 import { panel, settings, setSetting, store, toast } from "../state.js";
-import { PLANS, plan, trialLeft, activate, release, readGift, GIFT_PUBLIC_KEY } from "../license.js";
+import { PLANS, plan, trialLeft, activate, release, readGift, GIFT_PUBLIC_KEY, linkOf, hasYear, SHOP_TEST } from "../license.js";
 import { _t } from "../i18n.js";
 
 export function License({ why }) {
@@ -35,6 +35,7 @@ export function License({ why }) {
     <Dialog title={_t("My licence")} icon="star" onClose={close} cls="mid">
       {why && p === "free" && <p style={{ marginTop: 0 }}><b>{_t("This is part of BindLens Pro.")}</b></p>}
       <p class="small muted" style={{ marginTop: 0 }}>{status}</p>
+      {SHOP_TEST && <p class="tiny" style={{ marginTop: -4, color: "#B8860B" }}>TEST MODE · Dodo test cards, no real money</p>}
       {(p === "pro" || p === "inst") && L && L.key && (
         <div class="row wrap lic-have">
           <span class="grow small"><b>{L.name || "BindLens Pro"}</b>{L.limit ? " · " + _t("{0} of {1} devices", L.used || 1, L.limit) : ""}</span>
@@ -51,8 +52,8 @@ export function License({ why }) {
             <div key={pl.id} class={"lic-card" + (pl.inst ? "" : " main")}>
               <b>{title(pl)}</b>
               <span class="tiny muted">{_t("{0} devices", pl.devices)}{pl.inst ? " · " + _t("your logo and colours") : ""}</span>
-              <span class="lic-price">{yearly ? pl.year : pl.month} €<small>{yearly ? _t("/year") : _t("/month")}</small></span>
-              <button class={"btn small" + (pl.inst ? " ghost" : "")} onClick={() => buy(yearly ? pl.buyYear : pl.buyMonth)}>{_t("Choose")}</button>
+              {(() => { const y = yearly && hasYear(pl); return <span class="lic-price">{y ? pl.year : pl.month} €<small>{y ? _t("/year") : _t("/month")}</small></span>; })()}
+              <button class={"btn small" + (pl.inst ? " ghost" : "")} onClick={() => buy(linkOf(pl, yearly))}>{_t("Choose")}</button>
             </div>
           ))}
         </div>

@@ -9,15 +9,34 @@ import { _t } from "./i18n.js";
 export const TRIAL_DAYS = 7;
 // the payment links of each plan (Dodo Payments) - set when the shop is open; product: its Dodo product ids (month, year)
 export const PLANS = [
-  { id: "pro", size: "", devices: 2, month: 7, year: 70, buyMonth: "", buyYear: "" },
-  { id: "inst-s", size: "S", devices: 10, month: 30, year: 300, buyMonth: "", buyYear: "", inst: true },
-  { id: "inst-m", size: "M", devices: 25, month: 65, year: 650, buyMonth: "", buyYear: "", inst: true },
-  { id: "inst-l", size: "L", devices: 50, month: 110, year: 1100, buyMonth: "", buyYear: "", inst: true },
+  { id: "pro", size: "", devices: 2, month: 7, year: 70, buyMonth: "", buyYear: "",
+    testMonth: "https://test.checkout.dodopayments.com/buy/pdt_0NsxAJgiJDl0OrD1T9VWM?quantity=1",
+    testYear: "https://test.checkout.dodopayments.com/buy/pdt_0NsxBATdzpqAUZ7LzLhUT?quantity=1",
+    product: ["pdt_0NsxAJgiJDl0OrD1T9VWM", "pdt_0NsxBATdzpqAUZ7LzLhUT"] },
+  { id: "inst-s", size: "S", devices: 10, month: 30, year: 300, buyMonth: "", buyYear: "", inst: true,
+    testMonth: "https://test.checkout.dodopayments.com/buy/pdt_0NsxDnLzzqPFXQRKG9HTJ?quantity=1", product: ["pdt_0NsxDnLzzqPFXQRKG9HTJ"] },
+  { id: "inst-m", size: "M", devices: 25, month: 65, year: 650, buyMonth: "", buyYear: "", inst: true,
+    testMonth: "https://test.checkout.dodopayments.com/buy/pdt_0NsxErEu1P3NGXNDexCuo?quantity=1", product: ["pdt_0NsxErEu1P3NGXNDexCuo"] },
+  { id: "inst-l", size: "L", devices: 50, month: 110, year: 1100, buyMonth: "", buyYear: "", inst: true,
+    testMonth: "https://test.checkout.dodopayments.com/buy/pdt_0NsxFJdYH7jldyYOcxpJA?quantity=1", product: ["pdt_0NsxFJdYH7jldyYOcxpJA"] },
 ];
+// 1.0: the shop in TEST mode (Dodo's test cards, no real money) only on a browser that opened BindLens with ?shoptest=1
+// (?shoptest=0 turns it off). Everyone else: nothing changes until the live links are in.
+export const SHOP_TEST = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get("shoptest");
+    if (q === "1") localStorage.setItem("bl-shop-test", "1");
+    if (q === "0") localStorage.removeItem("bl-shop-test");
+    return localStorage.getItem("bl-shop-test") === "1";
+  } catch (e) { return false; }
+})();
+// the link to pay a plan: monthly or yearly (institutions: monthly for now)
+export const linkOf = (p, yearly) => SHOP_TEST ? (yearly && p.testYear ? p.testYear : p.testMonth || "") : (yearly && p.buyYear ? p.buyYear : p.buyMonth || "");
+export const hasYear = (p) => !!(SHOP_TEST ? p.testYear : p.buyYear);
 // the public key of the gift codes (its private key stays on its owner's computer); empty = no codes yet
 export const GIFT_PUBLIC_KEY = "";
 // 1.0: Dodo Payments (Lemon Squeezy closed). Its licence calls are public: no secret key in the app
-const API = "https://live.dodopayments.com/licenses/";
+const API = SHOP_TEST ? "https://test.dodopayments.com/licenses/" : "https://live.dodopayments.com/licenses/";
 // what a licence is needed for, once the 7 days are over (reading, finding and seeing your marks stay free)
 const PAID_PANELS = new Set(["reports", "scan", "signature", "write", "addpages", "sheetedit"]);
 const FREE_TOOLS = new Set(["select", "hand", "pan", "read"]);
@@ -26,7 +45,7 @@ const day = 86400000;
 const email = () => ((store.value && store.value.user && store.value.user.email) || "").trim().toLowerCase();
 
 // until the shop is open nobody is stopped, and the 7 days have not started
-export const SHOP_OPEN = PLANS.some(p => p.buyMonth || p.buyYear);
+export const SHOP_OPEN = SHOP_TEST || PLANS.some(p => p.buyMonth || p.buyYear);
 
 export function trialLeft() {
   const t = settings.value.trialStart;
