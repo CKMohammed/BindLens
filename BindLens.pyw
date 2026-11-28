@@ -3387,6 +3387,240 @@ for _e in VIDEO_EXTS:
 OUTSIDE = set(OUTSIDE_KIND)
 SUPPORTED |= TEXT_LIKE | CONVERTED | set(OOXML_ALIAS) | OUTSIDE
 
+# ---------------------------------------------------------------------------
+# 1.0: BindLens Pro - 7 days to try everything, then a licence (Dodo Payments) or a gift code. Without one you can
+# still open your books, read them and see your marks. AZBook Reader is always free. Until the shop opens (PRO_LIVE)
+# nothing changes. The licence is checked with Dodo Payments itself (only the key and a name for this computer).
+# ---------------------------------------------------------------------------
+PRO_LIVE = False
+PRO_TRIAL_DAYS = 7
+PRO_API = "https://live.dodopayments.com/licenses/"
+PRO_GIFT_KEY = ""                       # the public key of the gift codes (the private one stays with its owner)
+PRO_PLANS = [  # (name, devices, monthly link, yearly link, monthly EUR, yearly EUR)
+    ("Individual", 2, "https://checkout.dodopayments.com/buy/pdt_0NsxIRiRnavCzL4EQpClc?quantity=1",
+     "https://checkout.dodopayments.com/buy/pdt_0NsxIR97iSSKTSSfY2Bt0?quantity=1", 7, 70),
+    ("Institution S", 10, "https://checkout.dodopayments.com/buy/pdt_0NsxIQJvDTcUXCqvukfCO?quantity=1", "", 30, 0),
+    ("Institution M", 25, "https://checkout.dodopayments.com/buy/pdt_0NsxIPXq6fwYmH8AFNoQB?quantity=1", "", 65, 0),
+    ("Institution L", 50, "https://checkout.dodopayments.com/buy/pdt_0NsxIOfDKfcvCauzepRiY?quantity=1", "", 110, 0),
+]
+PRO_FREE_TOOLS = {None, "select", "hand", "pan"}
+
+
+def _ed_verify(pk, msg, sig):
+    """Ed25519 signature check (RFC 8032), pure Python - for the gift codes."""
+    import hashlib
+    q = 2 ** 255 - 19
+    L_ = 2 ** 252 + 27742317777372353535851937790883648493
+    d = -121665 * pow(121666, q - 2, q) % q
+    I_ = pow(2, (q - 1) // 4, q)
+
+    def xrec(y):
+        xx = (y * y - 1) * pow(d * y * y + 1, q - 2, q)
+        x = pow(xx, (q + 3) // 8, q)
+        if (x * x - xx) % q:
+            x = x * I_ % q
+        if (x * x - xx) % q:
+            raise ValueError("not on the curve")
+        return x
+
+    def add(P, Q):
+        x1, y1, z1, t1 = P
+        x2, y2, z2, t2 = Q
+        a = (y1 - x1) * (y2 - x2) % q
+        b = (y1 + x1) * (y2 + x2) % q
+        c = t1 * 2 * d * t2 % q
+        dd = z1 * 2 * z2 % q
+        e, f, g, h = b - a, dd - c, dd + c, b + a
+        return (e * f % q, g * h % q, f * g % q, e * h % q)
+
+    def mul(s, P):
+        Q = (0, 1, 1, 0)
+        while s:
+            if s & 1:
+                Q = add(Q, P)
+            P = add(P, P)
+            s >>= 1
+        return Q
+
+    def enc(P):
+        x, y, z, _ = P
+        zi = pow(z, q - 2, q)
+        x, y = x * zi % q, y * zi % q
+        return int.to_bytes(y | ((x & 1) << 255), 32, "little")
+
+    def dec(s):
+        y = int.from_bytes(s, "little")
+        sign = y >> 255
+        y &= (1 << 255) - 1
+        if y >= q:
+            raise ValueError("bad point")
+        x = xrec(y)
+        if (x & 1) != sign:
+            x = q - x
+        return (x, y, 1, x * y % q)
+
+    try:
+        if len(pk) != 32 or len(sig) != 64:
+            return False
+        by = 4 * pow(5, q - 2, q) % q
+        bx = xrec(by)
+        if bx & 1:
+            bx = q - bx
+        B = (bx, by, 1, bx * by % q)
+        R, A = dec(sig[:32]), dec(pk)
+        S = int.from_bytes(sig[32:], "little")
+        if S >= L_:
+            return False
+        h = int.from_bytes(hashlib.sha512(sig[:32] + pk + msg).digest(), "little") % L_
+        return enc(mul(S, B)) == enc(add(R, mul(h, A)))
+    except Exception:
+        return False
+
+
+
+def _pro_file():
+    return os.path.join(data_dir(), "licence.json")
+
+
+def pro_load():
+    try:
+        with open(_pro_file(), encoding="utf-8") as f:
+            v = json.load(f)
+            return v if isinstance(v, dict) else {}
+    except Exception:
+        return {}
+
+
+def pro_save(v):
+    try:
+        tmp = _pro_file() + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(v, f)
+        os.replace(tmp, _pro_file())
+    except Exception:
+        pass
+
+
+def _b64u(s):
+    import base64
+    s = str(s).replace("-", "+").replace("_", "/")
+    return base64.b64decode(s + "=" * (-len(s) % 4))
+
+
+def pro_gift(code, email=""):
+    """A gift code BL1.<data>.<signature>: {"e": email, "x": "2027-10-31" or "", "p": "pro" | "inst"} or None."""
+    try:
+        if not PRO_GIFT_KEY or not code:
+            return None
+        v, d_, sg = str(code).strip().split(".")
+        if v != "BL1":
+            return None
+        data = _b64u(d_)
+        if not _ed_verify(_b64u(PRO_GIFT_KEY), data, _b64u(sg)):
+            return None
+        g = json.loads(data.decode("utf-8"))
+        g_email, until = str(g.get("e") or "").lower(), str(g.get("x") or "")
+        if g_email and email and g_email != email.strip().lower():
+            return None
+        if until and time.strftime("%Y-%m-%d") > until:
+            return None
+        return {"email": g_email, "until": until, "plan": "inst" if g.get("p") == "inst" else "pro"}
+    except Exception:
+        return None
+
+
+def pro_trial_left(v=None):
+    v = v if v is not None else pro_load()
+    t = v.get("trialStart")
+    if not t:
+        return PRO_TRIAL_DAYS
+    return max(0, PRO_TRIAL_DAYS - int((time.time() - float(t)) // 86400))
+
+
+def pro_plan():
+    """"pro" | "inst" | "trial" | "free" - and always "pro" in AZBook Reader and until the shop opens."""
+    if LITE or not PRO_LIVE:
+        return "pro"
+    v = pro_load()
+    L_ = v.get("license") or {}
+    if L_.get("key") and L_.get("status") == "active" and time.time() - float(L_.get("checked") or 0) < 21 * 86400:
+        return "inst" if L_.get("inst") else "pro"
+    g = pro_gift(v.get("gift"), v.get("giftEmail", ""))
+    if g:
+        return g["plan"]
+    return "trial" if pro_trial_left(v) > 0 else "free"
+
+
+def _pro_call(what, body):
+    import urllib.request
+    import urllib.error
+    req = urllib.request.Request(PRO_API + what, data=json.dumps(body).encode("utf-8"), method="POST",
+                                 headers={"Content-Type": "application/json", "Accept": "application/json",
+                                          "User-Agent": f"BindLens/{APP_VERSION}"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.status, json.loads(r.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as ex:
+        try:
+            return ex.code, json.loads(ex.read().decode("utf-8") or "{}")
+        except Exception:
+            return ex.code, {}
+
+
+def pro_activate(key):
+    key = str(key or "").strip()
+    if not key:
+        return False, "Paste the licence key from your email."
+    try:
+        st_, j = _pro_call("activate", {"license_key": key, "name": "BindLens for Windows · " + (os.environ.get("COMPUTERNAME") or "computer")})
+    except Exception:
+        return False, "No connection. Try again in a moment."
+    if not j.get("id"):
+        return False, ("This licence is already used on all its devices. Free one in My licence on another device, "
+                       "or choose a plan with more devices.") if st_ == 422 else "This key is not valid."
+    prod = j.get("product") or {}
+    name = prod.get("name") or "BindLens Pro"
+    v = pro_load()
+    v["license"] = {"key": key, "instance": j.get("id"), "email": str((j.get("customer") or {}).get("email") or ""),
+                    "status": "active", "name": name, "inst": "institution" in name.lower(), "checked": time.time()}
+    pro_save(v)
+    return True, "Thank you! BindLens Pro is on."
+
+
+def pro_release():
+    v = pro_load()
+    L_ = v.get("license") or {}
+    if L_.get("key"):
+        try:
+            _pro_call("deactivate", {"license_key": L_["key"], "license_key_instance_id": L_.get("instance")})
+        except Exception:
+            pass
+    v.pop("license", None)
+    pro_save(v)
+
+
+def pro_recheck():
+    """Every 3 days, in the background: is the licence still active? (Offline: the last check stands 3 weeks.)"""
+    if LITE or not PRO_LIVE:
+        return
+    v = pro_load()
+    if not v.get("trialStart"):
+        v["trialStart"] = time.time()
+        pro_save(v)
+    L_ = v.get("license") or {}
+    if not L_.get("key") or time.time() - float(L_.get("checked") or 0) < 3 * 86400:
+        return
+    try:
+        _st, j = _pro_call("validate", {"license_key": L_["key"], "license_key_instance_id": L_.get("instance")})
+        if isinstance(j.get("valid"), bool):
+            L_["status"] = "active" if j["valid"] else "inactive"
+            L_["checked"] = time.time()
+            v["license"] = L_
+            pro_save(v)
+    except Exception:
+        pass
+
+
 
 def is_video(path):
     return os.path.splitext(path or "")[1].lower() in VIDEO_EXTS
@@ -21103,6 +21337,8 @@ class App:
             h.add_command(label="Create desktop shortcut", command=make_shortcut)
         h.add_command(label="Send feedback (email)…", command=lambda: self.send_feedback())
         h.add_command(label="Licence, privacy and legal…", command=lambda: self.legal_dialog())
+        if not LITE:
+            h.add_command(label="My licence…", command=self.licence_dialog)
         h.add_command(label=f"About {APP_NAME}", command=self.about)
         mb.add_cascade(label="Help", menu=h)
         for x in (m, e, v, h):
@@ -21543,6 +21779,130 @@ class App:
         PillButton(bt, self, "Close", d.destroy, kind="soft").pack(side="left", padx=4)
         self._center(d)
 
+    # ---- 1.0: BindLens Pro ----
+    def _need_pro(self, why=""):
+        """True when a Pro feature can be used; otherwise My licence opens (reading and your marks stay free)."""
+        if pro_plan() != "free":
+            return True
+        self.licence_dialog(why)
+        return False
+
+    def _pro_note(self):
+        try:
+            p_, left = pro_plan(), pro_trial_left()
+            day = time.strftime("%Y-%m-%d")
+            v = pro_load()
+            if v.get("noted") == day:
+                return
+            if p_ == "trial" and left <= 3:
+                self._toast(f"Your BindLens Pro trial: {left} days left. See plans in Help > My licence.")
+            elif p_ == "free":
+                self._toast("Your 7 days are over: you can still read. BindLens Pro unlocks everything again.")
+            else:
+                return
+            v["noted"] = day
+            pro_save(v)
+        except Exception:
+            pass
+
+    def licence_dialog(self, why=""):
+        T = self.T
+        d = self._dialog("My licence")
+        body = tk.Frame(d, bg=T["panel"], padx=26, pady=18)
+        body.pack(fill="both")
+        p_ = pro_plan()
+        v = pro_load()
+        L_ = v.get("license") or {}
+        status = {"pro": "BindLens Pro is on.", "inst": "BindLens Pro for institutions is on.",
+                  "trial": f"Trial: {pro_trial_left(v)} days left - everything is on."}.get(
+            p_, "Your 7 days are over. You can still open your books, read and see your marks.")
+        if not PRO_LIVE:
+            status = "Everything is on."
+        if why and p_ == "free":
+            tk.Label(body, text="This is part of BindLens Pro.", font=self.F(11, "bold"), bg=T["panel"],
+                     fg=T["text"]).pack(anchor="w")
+        tk.Label(body, text=status, font=self.F(10), bg=T["panel"], fg=T["muted"]).pack(anchor="w", pady=(2, 10))
+        msg = tk.StringVar(value="")
+        if L_.get("key") and p_ in ("pro", "inst"):
+            row = tk.Frame(body, bg=T["panel"])
+            row.pack(fill="x", pady=(0, 10))
+            tk.Label(row, text=L_.get("name") or "BindLens Pro", font=self.F(10, "bold"), bg=T["panel"],
+                     fg=T["text"]).pack(side="left")
+
+            def free_():
+                pro_release()
+                d.destroy()
+                self._toast("This computer is free again.")
+            PillButton(row, self, "Free this computer", free_, kind="ghost").pack(side="right")
+        elif PRO_LIVE:
+            yearly = tk.BooleanVar(value=True)
+            grid = tk.Frame(body, bg=T["panel"])
+
+            def draw():
+                for w_ in grid.winfo_children():
+                    w_.destroy()
+                for i_, (name, dev, mo, yr, pm, py_) in enumerate(PRO_PLANS):
+                    y_ = yearly.get() and bool(yr)
+                    c = tk.Frame(grid, bg=T["bg"], padx=12, pady=10)
+                    c.grid(row=0, column=i_, padx=4, sticky="nsew")
+                    tk.Label(c, text=name, font=self.F(10, "bold"), bg=T["bg"], fg=T["text"]).pack(anchor="w")
+                    tk.Label(c, text=f"{dev} devices", font=self.F(8), bg=T["bg"], fg=T["muted"]).pack(anchor="w")
+                    tk.Label(c, text=(f"{py_} €/year" if y_ else f"{pm} €/month"), font=self.F(12, "bold"),
+                             bg=T["bg"], fg=self.accent).pack(anchor="w", pady=(6, 6))
+                    url = yr if y_ else mo
+                    PillButton(c, self, "Choose", lambda u=url: __import__("webbrowser").open(u),
+                               kind="soft" if i_ else "accent").pack(anchor="w")
+            seg = tk.Frame(body, bg=T["panel"])
+            seg.pack(anchor="w", pady=(0, 8))
+            for lab, val in (("Monthly", False), ("Yearly · 2 months free", True)):
+                tk.Radiobutton(seg, text=lab, variable=yearly, value=val, command=draw, bg=T["panel"], fg=T["text"],
+                               selectcolor=T["panel"], activebackground=T["panel"], font=self.F(9)).pack(side="left")
+            grid.pack(fill="x")
+            draw()
+        if PRO_LIVE:
+            tk.Label(body, text="I have a licence key", font=self.F(9), bg=T["panel"], fg=T["muted"]).pack(
+                anchor="w", pady=(14, 2))
+            kr = tk.Frame(body, bg=T["panel"])
+            kr.pack(fill="x")
+            kv = tk.StringVar()
+            tk.Entry(kr, textvariable=kv, font=self.F(10), width=42).pack(side="left", fill="x", expand=True, ipady=4)
+
+            def act():
+                msg.set("Checking...")
+                d.update_idletasks()
+                ok, m_ = pro_activate(kv.get())
+                msg.set(m_)
+                if ok:
+                    self._toast(m_)
+            PillButton(kr, self, "Activate", act, kind="accent").pack(side="left", padx=(8, 0))
+            if PRO_GIFT_KEY:
+                tk.Label(body, text="I have a gift code (and the email it was made for)", font=self.F(9),
+                         bg=T["panel"], fg=T["muted"]).pack(anchor="w", pady=(12, 2))
+                gr = tk.Frame(body, bg=T["panel"])
+                gr.pack(fill="x")
+                gv, ev = tk.StringVar(), tk.StringVar()
+                tk.Entry(gr, textvariable=gv, font=self.F(10), width=26).pack(side="left", fill="x", expand=True, ipady=4)
+                tk.Entry(gr, textvariable=ev, font=self.F(10), width=20).pack(side="left", padx=(6, 0), ipady=4)
+
+                def gift():
+                    g = pro_gift(gv.get(), ev.get())
+                    if not g:
+                        msg.set("This code is not valid for that email, or it has expired.")
+                        return
+                    v2 = pro_load()
+                    v2["gift"], v2["giftEmail"] = gv.get().strip(), ev.get().strip()
+                    pro_save(v2)
+                    msg.set("Thank you! BindLens Pro is on.")
+                PillButton(gr, self, "Use it", gift, kind="ghost").pack(side="left", padx=(8, 0))
+            tk.Label(body, textvariable=msg, font=self.F(9), bg=T["panel"], fg=T["text"], wraplength=520,
+                     justify="left").pack(anchor="w", pady=(10, 0))
+            tk.Label(body, text="Payments by Dodo Payments, with VAT. Cancel any time. Reading your books is always free.",
+                     font=self.F(8), bg=T["panel"], fg=T["muted"]).pack(anchor="w", pady=(8, 0))
+        bt = tk.Frame(d, bg=T["panel"])
+        bt.pack(pady=(4, 18))
+        PillButton(bt, self, "Close", d.destroy, kind="soft").pack()
+        self._center(d)
+
     LEGAL_TEXT = None
 
     def legal_dialog(self):
@@ -21823,6 +22183,9 @@ class App:
     # ============================================================ library UI
     def _start(self):
         self.root.after(2500, self.check_reminders)
+        if PRO_LIVE and not LITE:                              # 1.0: BindLens Pro - the licence checked quietly
+            threading.Thread(target=pro_recheck, daemon=True).start()
+            self.root.after(4000, self._pro_note)
         self.root.after(30000, self._scan_auto_tick)          # 3.2: scanned pages are read by themselves
         self.root.after(4000, self._office_tick)              # 3.2: Office files exactly as they look
         if os.name == "nt" and not LITE:                      # (BookReader: its installer makes its shortcut)
@@ -32697,6 +33060,8 @@ class App:
         m.add_command(label="How BindLens works       F1", command=self.quick_guide)
         m.add_command(label="Send feedback (email)…", command=lambda: self.send_feedback())
         m.add_command(label="Help", command=self.show_help)
+        if not LITE:
+            m.add_command(label="My licence…", command=self.licence_dialog)
         m.add_command(label=f"About {APP_NAME} {APP_VERSION}", command=self.about)
         w = self.logo_lbl
         self._popup(m, x=w.winfo_rootx(), y=w.winfo_rooty() + w.winfo_height() + 6)
@@ -33153,6 +33518,8 @@ class App:
     def set_tool(self, t):
         if CONSULT["on"] and t not in ("select", None):
             self._toast(_tr(CONSULT_NO))
+            return
+        if t not in PRO_FREE_TOOLS and not self._need_pro("tools"):
             return
         if t == "line":
             self.lib.settings["shape"] = "separator"
@@ -39644,6 +40011,8 @@ class App:
 
     def signature_dialog(self, spec=None, place=True):
         """Draw your signature with the mouse (or load a picture of it). Saved in My stamps."""
+        if not self._need_pro("sign"):
+            return
         T = self.T
         spec = dict(spec or {"kind": "sign", "color": "#1F2A5A", "w": 180, "h": 80, "date": False})
         d = self._dialog("Signature")
@@ -43101,6 +43470,8 @@ class App:
         return out[:limit]
 
     def report_dialog(self):
+        if not self._need_pro("reports"):
+            return
         if getattr(self, "_rep_win", None) is not None and self._rep_win.winfo_exists():
             self._rep_win.lift()
             return
@@ -52071,6 +52442,8 @@ class App:
     def edit_text_at(self, g, px, py):
         """Click a line of the PDF's own text: it opens for typing, in place; Enter changes it in the file (the same
         font, size and colour), Esc leaves it as it was."""
+        if not self._need_pro("edit"):
+            return
         fi = self._require_pdf(g)
         if fi is None:
             return
@@ -52581,6 +52954,8 @@ class App:
     def scan_dialog(self):
         """Paper into a book: a scanner, the computer's camera, or photos (from the phone or the computer). Each page
         is cut out of what is round it, turned straight and cleaned; then put in the book you are in."""
+        if not self._need_pro("scan"):
+            return
         T, A = self.T, self.accent
         d = self._dialog("Scan and add")
         d.configure(padx=22, pady=18)
