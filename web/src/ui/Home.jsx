@@ -15,13 +15,31 @@ import { Logo } from "./Logo.jsx";
 import { FullButton } from "./FrameBar.jsx";
 import { BOOK_COLORS } from "../util.js";
 import { _t, _n, loc } from "../i18n.js";
+import { plan, trialLeft, SHOP_OPEN } from "../license.js";
 
 function hashOf(s) { let h = 0; for (const c of s) h = (h * 33 + c.charCodeAt(0)) >>> 0; return h; }
+
+// 1.0: your plan, small and quiet beside your account - a click opens "My licence" (plans, licence key, gift code)
+export function PlanChip() {
+  const s = store.value;
+  if (!s || s.kind === "demo" || consult.value) return null;
+  const p = plan(), left = trialLeft();
+  void settings.value;                                  // drawn again when the licence changes
+  const label = !SHOP_OPEN ? _t("My licence") : p === "pro" ? "Pro" : p === "inst" ? _t("Institution")
+    : p === "trial" ? _t("Trial · {0} d", left) : _t("Go Pro");
+  return (
+    <button class={"planchip" + (SHOP_OPEN && p === "free" ? " up" : "") + (SHOP_OPEN && (p === "pro" || p === "inst") ? " on" : "")}
+      title={_t("My licence: your plan, a licence key or a gift code")} onClick={() => openPanel("license")}>
+      <Icon n="star" size={13} /><span>{label}</span>
+    </button>
+  );
+}
 
 export function AccountButton() {
   const s = store.value;
   const u = s?.user || {};
   return (
+    <><PlanChip />
     <button class="ib" title={u.email || _t("Account")} onClick={(e) => openMenu(e, consult.value ? [
       { title: _t("Reading is locked") },
       { label: _t("Help"), icon: "help", run: () => openPanel("help") },
@@ -37,7 +55,7 @@ export function AccountButton() {
       { label: s.kind === "demo" ? _t("Leave the example library") : _t("Sign out"), icon: "logout", run: signOut },
     ])}>
       <span class="avatar">{u.photo ? <img src={u.photo} alt="" referrerpolicy="no-referrer" /> : initials(u.name || "B")}</span>
-    </button>
+    </button></>
   );
 }
 

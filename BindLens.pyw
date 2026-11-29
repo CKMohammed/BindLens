@@ -160,6 +160,30 @@ def _tr_opts(d, keys=("text", "label")):
 
 # ---- the Spanish of BindLens (English -> Spanish); "{}" in ES_PATTERNS stands for a name or a number
 ES_TEXT = {
+    'My licence': 'Mi licencia',
+    'My licence…': 'Mi licencia…',
+    'Go Pro': 'Hazte Pro',
+    'Institution': 'Institución',
+    'This is part of BindLens Pro.': 'Esto es parte de BindLens Pro.',
+    'Everything is on.': 'Todo está activado.',
+    'BindLens Pro is on.': 'BindLens Pro está activado.',
+    'BindLens Pro for institutions is on.': 'BindLens Pro para instituciones está activado.',
+    'Your 7 days are over. You can still open your books, read and see your marks.': 'Tus 7 días han terminado. Puedes seguir abriendo tus libros, leer y ver tus marcas.',
+    'I have a licence key': 'Tengo una clave de licencia',
+    'Activate': 'Activar',
+    'Monthly': 'Mensual',
+    'Yearly · 2 months free': 'Anual · 2 meses gratis',
+    'Free this computer': 'Liberar este ordenador',
+    'This computer is free again.': 'Este ordenador vuelve a estar libre.',
+    'Use it': 'Usar',
+    'I have a gift code (and the email it was made for)': 'Tengo un código de regalo (y el email para el que se hizo)',
+    'Payments by Dodo Payments, with VAT. Cancel any time. Reading your books is always free.': 'Pagos con Dodo Payments, con IVA. Cancela cuando quieras. Leer tus libros siempre es gratis.',
+    'Paste the licence key from your email.': 'Pega la clave de licencia de tu email.',
+    'No connection. Try again in a moment.': 'Sin conexión. Prueba de nuevo en un momento.',
+    'This key is not valid.': 'Esta clave no es válida.',
+    'Thank you! BindLens Pro is on.': '¡Gracias! BindLens Pro está activado.',
+    'This code is not valid for that email, or it has expired.': 'Este código no vale para ese email, o ha caducado.',
+    'Checking...': 'Comprobando...',
     "Blank page": "Página en blanco",
     "Meeting notes": "Acta de reunión",
     "To-do list": "Lista de tareas",
@@ -52089,6 +52113,25 @@ class App:
         nm_ = st.create_text(W - 6, self.ST_H / 2, text="M. Chahboune Kadi", anchor="e", font=(self.family, 6),
                              fill=mix(sub, self.T["bg"], 0.88))
         nb_ = st.bbox(nm_)
+        # 1.0: your plan, small and quiet - a click opens My licence (plans, licence key, gift code)
+        try:
+            p_ = pro_plan()
+            es_ = app_lang() == "es"
+            if not PRO_LIVE:
+                pl_txt = "Mi licencia" if es_ else "My licence"
+            elif p_ == "trial":
+                pl_txt = (f"Prueba · {pro_trial_left()} d" if es_ else f"Trial · {pro_trial_left()} d")
+            else:
+                pl_txt = {"pro": "Pro", "inst": "Institución" if es_ else "Institution"}.get(p_, "Hazte Pro" if es_ else "Go Pro")
+            ch_ = st.create_text((nb_[0] - 14) if nb_ else W - 14, self.ST_H / 2, text="★ " + pl_txt, anchor="e",
+                                 font=(self.family, 8, "bold"), fill=self.accent if (PRO_LIVE and p_ == "free") else sub,
+                                 tags=("planchip",))
+            st.tag_bind("planchip", "<Button-1>", lambda e: self.licence_dialog())
+            st.tag_bind("planchip", "<Enter>", lambda e: st.config(cursor="hand2"))
+            st.tag_bind("planchip", "<Leave>", lambda e: st.config(cursor=""))
+            nb_ = st.bbox(ch_) or nb_
+        except Exception:
+            pass
         wt = st.create_text((nb_[0] - 12) if nb_ else W - 14, self.ST_H / 2, text=self.where_lbl.text, anchor="e",
                             font=f, fill=sub)
         bb = st.bbox(wt)

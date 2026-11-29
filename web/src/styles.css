@@ -1483,3 +1483,10 @@ body.bkdrag,body.bkdrag *{cursor:grabbing!important;user-select:none}
 .sheetbar .sheettabs{margin:0}
 .sheetstate.saved{color:#1E8E3E}.sheetstate.error{color:var(--bad,#B3261E)}
 .sheetfail{max-width:720px;margin:0 auto 8px;text-align:center}
+
+/* 1.0: the plan, quiet beside the account */
+.planchip{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;margin-right:4px;border-radius:999px;border:1px solid rgba(127,127,127,.25);background:transparent;color:inherit;opacity:.72;font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;transition:opacity .2s,background .2s}
+.planchip:hover{opacity:1;background:rgba(127,127,127,.08)}
+.planchip.on{color:var(--accent,#C2337A);border-color:color-mix(in srgb,var(--accent,#C2337A) 35%,transparent);opacity:.9}
+.planchip.up{background:var(--accent,#C2337A);border-color:transparent;color:#fff;opacity:1}
+@media (max-width:640px){.planchip span{display:none}.planchip{padding:0 7px}}
