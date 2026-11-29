@@ -224,8 +224,11 @@ export async function toHtml(kind, name, buf) {
   return null;
 }
 
-// the rows of a spreadsheet, exactly as they are (for Reports)
+// the rows of a spreadsheet, exactly as they are (for Reports) - 1.0: read in the helper, the screen never waits
 export async function sheetRows(buf, name) {
+  try { return await inOfficeWorker("rows", buf, name); } catch (e) { return sheetRowsHere(buf, name); }
+}
+export async function sheetRowsHere(buf, name) {
   const XLSX = await import("xlsx");
   const wb = XLSX.read(new Uint8Array(buf), { type: "array", cellDates: true });
   return wb.SheetNames.map(sn => ({
