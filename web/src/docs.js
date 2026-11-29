@@ -1,6 +1,6 @@
 import { consult } from "./consult.js";
 // Documents: opening a file in the engine, saving marks back to the Drive, and reading the words in it.
-import { call } from "./engine/client.js";
+import { call, onEngineLost, pending } from "./engine/client.js";
 import { toHtml, OFFICE_CSS } from "./engine/office.js";
 import { idb } from "./idb.js";
 import { store, saving, patchFile, toast, undoStack, redoStack, addFileToBook, books, bookId, logChange, settings } from "./state.js";
@@ -9,6 +9,11 @@ import { _t } from "./i18n.js";
 import { need } from "./license.js";
 
 const open = new Map();     // file id -> Promise<{key, pages, isPDF, converted}>
+// 1.0: the engine started again: what it had open is gone - it opens again from the saved file
+onEngineLost((msg) => {
+  open.clear();
+  try { toast(msg + " " + _t("Your documents open again."), "bad", 6000); } catch (e) {}
+});
 const lru = [];             // file ids, most recent last
 const MAX_OPEN = 14;
 const listeners = new Set();
@@ -314,6 +319,16 @@ export async function setScannedWords(file, page, text) {
 // read the words of the library slowly in the background (a file at a time, small ones first), so Home's
 // "dates need you", Find and Reports are ready without waiting - and without downloading big files at once
 export const indexed = { n: 0, of: 0, running: false, listeners: new Set() };
+// 1.0: the library is read for Find only while you are not using the screen, so reading never waits for it
+let lastUse = 0;
+try { for (const ev of ["pointerdown", "wheel", "keydown", "touchstart"]) addEventListener(ev, () => { lastUse = Date.now(); }, { passive: true, capture: true }); } catch (e) {}
+async function quietMoment() {
+  for (let i = 0; i < 600; i++) {
+    if (pending() === 0 && Date.now() - lastUse > 2500 && !document.hidden) return;
+    await new Promise(r => setTimeout(r, 400));
+  }
+}
+
 export async function indexLibrary() {
   if (indexed.running) return;
   indexed.running = true;
@@ -324,6 +339,7 @@ export async function indexLibrary() {
     for (const f of list) {
       const was = await wordsOf(f, { cachedOnly: true });
       if (!was) {
+        await quietMoment();
         try { await wordsOf(f); } catch (e) {}
         await new Promise(r => setTimeout(r, 400));
       }

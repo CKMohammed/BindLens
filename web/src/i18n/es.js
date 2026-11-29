@@ -2364,5 +2364,8 @@ export default {
  "Institution": "Institución",
  "Trial · {0} d": "Prueba · {0} d",
  "Go Pro": "Hazte Pro",
- "My licence: your plan, a licence key or a gift code": "Mi licencia: tu plan, una clave de licencia o un código de regalo"
+ "My licence: your plan, a licence key or a gift code": "Mi licencia: tu plan, una clave de licencia o un código de regalo",
+ "Your documents open again.": "Tus documentos se abren de nuevo.",
+ "The document engine took too long and was started again.": "El motor de documentos tardaba demasiado y se ha reiniciado.",
+ "The document engine stopped and was started again.": "El motor de documentos se paró y se ha reiniciado."
 };

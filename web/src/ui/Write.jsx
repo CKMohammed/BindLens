@@ -5,7 +5,7 @@ import { Dialog, ask, openMenu } from "./dialogs.jsx";
 import { Icon } from "./icons.jsx";
 import { call, fileFor, pageOp } from "../docs.js";
 import { scrollTo } from "./Viewer.jsx";
-import { fmtDate, uniqueName, cleanName, dayName } from "../util.js";
+import { fmtDate, uniqueName, cleanName, dayName, cleanHtml, escHtml } from "../util.js";
 import { pickFiles } from "../actions.js";
 import { _t } from "../i18n.js";
 
@@ -64,7 +64,7 @@ export function Write({ book: bid, into, at, edit }) {
   const close = () => { panel.value = null; };
   const target = into ? fileFor(into) : null;
   const editing = edit ? fileFor(edit.fileId) : null;
-  useEffect(() => { ref.current.innerHTML = edit ? edit.html : TEMPLATES[0].html(); }, []);
+  useEffect(() => { ref.current.innerHTML = edit ? cleanHtml(edit.html) : TEMPLATES[0].html(); }, []);
   useEffect(() => {
     const f = () => setInTable(!!cellAt());
     document.addEventListener("selectionchange", f);
@@ -90,9 +90,9 @@ export function Write({ book: bid, into, at, edit }) {
     img.style.width = Math.min(w, how === "line" ? 487 : 300) + "px";
     const imgHtml = img.outerHTML;
     let html;
-    if (how === "line") html = `<p class="picline" style="text-align:center">${imgHtml}${cap ? "<br>" + cap : ""}</p>`;
+    if (how === "line") html = `<p class="picline" style="text-align:center">${imgHtml}${cap ? "<br>" + escHtml(cap) : ""}</p>`;
     else {
-      const side = `<td style="border:0;width:${parseInt(img.style.width) + 10}px;padding:${how === "right" ? "0 10px 0 0" : "0 0 0 10px"};vertical-align:top">${imgHtml}${cap ? "<br>" + cap : ""}</td>`;
+      const side = `<td style="border:0;width:${parseInt(img.style.width) + 10}px;padding:${how === "right" ? "0 10px 0 0" : "0 0 0 10px"};vertical-align:top">${imgHtml}${cap ? "<br>" + escHtml(cap) : ""}</td>`;
       const words = `<td style="border:0;vertical-align:top"><p>${_t("Write here...")}</p></td>`;
       html = `<table class="pic" style="border:0;width:100%"><tr>${how === "right" ? side + words : words + side}</tr></table><p><br></p>`;
     }

@@ -21854,9 +21854,10 @@ class App:
                      fg=T["text"]).pack(side="left")
 
             def free_():
-                pro_release()
                 d.destroy()
-                self._toast("This computer is free again.")
+                threading.Thread(target=pro_release, daemon=True).start()
+                self._toast(_tr("This computer is free again."))
+                self.root.after(1500, self._status_draw)
             PillButton(row, self, "Free this computer", free_, kind="ghost").pack(side="right")
         elif PRO_LIVE:
             yearly = tk.BooleanVar(value=True)
@@ -21892,12 +21893,22 @@ class App:
             tk.Entry(kr, textvariable=kv, font=self.F(10), width=42).pack(side="left", fill="x", expand=True, ipady=4)
 
             def act():
-                msg.set("Checking...")
-                d.update_idletasks()
-                ok, m_ = pro_activate(kv.get())
-                msg.set(m_)
-                if ok:
-                    self._toast(m_)
+                msg.set(_tr("Checking..."))
+                key_ = kv.get()
+
+                def work():                              # 1.0: the check runs aside - the window never waits
+                    ok, m_ = pro_activate(key_)
+
+                    def show():
+                        try:
+                            msg.set(_tr(m_))
+                            if ok:
+                                self._toast(_tr(m_))
+                                self._status_draw()
+                        except Exception:
+                            pass
+                    self.root.after(0, show)
+                threading.Thread(target=work, daemon=True).start()
             PillButton(kr, self, "Activate", act, kind="accent").pack(side="left", padx=(8, 0))
             if PRO_GIFT_KEY:
                 tk.Label(body, text="I have a gift code (and the email it was made for)", font=self.F(9),
@@ -55463,6 +55474,8 @@ class App:
                     if not nn.startswith(prefix) or nn.endswith("/") or "__pycache__" in nn or ".." in nn:
                         continue
                     rel = nn[len(prefix):]
+                    if not rel or rel.startswith("/") or ":" in rel or os.path.isabs(rel):   # 1.0: only inside the app folder
+                        continue
                     dst = os.path.join(APP_DIR, *rel.split("/"))
                     os.makedirs(os.path.dirname(dst), exist_ok=True)
                     with z.open(n) as fsrc, open(dst + ".new", "wb") as fdst:
@@ -56161,6 +56174,16 @@ _attach_bookreader()
 
 
 def main():
+    try:                                                 # 1.0: an error in a background job is written down, never lost
+        def _th_err(a):
+            try:
+                import traceback
+                _log("thread error: " + "".join(traceback.format_exception(a.exc_type, a.exc_value, a.exc_traceback))[-3000:])
+            except Exception:
+                pass
+        threading.excepthook = _th_err
+    except Exception:
+        pass
     if HELPER_ARG in sys.argv:              # an invisible reader for the window (see HelperPool)
         try:
             helper_main()

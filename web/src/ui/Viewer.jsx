@@ -1,3 +1,4 @@
+import { onEngineLost } from "../engine/client.js";
 import { lazy, Suspense } from "preact/compat";
 // The book: every document of the folder, one after another, as pages you scroll through - and the marks on them.
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "preact/hooks";
@@ -15,6 +16,9 @@ import { _t, _tv } from "../i18n.js";
 import { consult } from "../consult.js";
 
 export const docState = signal({});        // fileId -> {status, pages, readOnly, error, v}
+// 1.0: the engine started again: every document is drawn again from its file
+const engineEpoch = signal(0);
+onEngineLost(() => { docState.value = {}; engineEpoch.value++; });
 export const searchHits = signal(null);    // {query, list:[{fileId, page, quads}], cur}
 export const selectedMark = signal(null);  // {fileId, page, i, rect, type, contents, color}
 export const textSel = signal(null);       // {fileId, page, quads, text}
@@ -252,7 +256,7 @@ async function pageMenu(e, file, page, p, readOnly, marks, setEdit, k) {
     openMenuAt(e.clientX, e.clientY, [
       { title: m.subject || m.type },
       m.type === "Text" && m.num > 0 && { label: _t("Open the comment"), icon: "comment", run: () => { commentsOpen.value = { focus: m.num, fileId: file.id }; } },
-      (m.type === "FreeText" || m.type === "Text") && { label: _t("Change the words..."), icon: "rename", run: () => setEdit({ x: m.rect[0], y: m.rect[1], w: m.rect[2] - m.rect[0], h: m.rect[3] - m.rect[1], kind: "change", value: m.contents, size: 12, m }) },
+      (m.type === "FreeText" || m.type === "Text") && { label: _t("Change the words..."), icon: "rename", run: () => setEdit({ x: m.rect[0], y: m.rect[1], w: m.rect[2] - m.rect[0], h: m.rect[3] - m.rect[1], kind: "change", value: m.contents, size: m.size || 12, color: m.textColor, m }) },
       !FLAT.has(m.type) && !white && { label: _t("A copy of it"), icon: "copy", run: () => copySelected() },
       handlesOf(m).rotate && { label: _t("Turn it a quarter"), icon: "rotate", run: async () => { await editMark(file, page, m.i, { rotateBy: 90 }); await reselect(file, page, m.i); } },
       m.rot && { label: _t("Put it straight again"), icon: "undo", run: async () => { await editMark(file, page, m.i, { rotateBy: -m.rot }); await reselect(file, page, m.i); } },
@@ -316,7 +320,7 @@ function Overlay({ file, page, k, pw, ph, readOnly }) {
       const s = selectedMark.value;
       if (s && s.fileId === file.id && s.page === page && (s.type === "FreeText" || s.type === "Text")) {
         const r = s.rect;
-        setEdit({ x: r[0], y: r[1], w: r[2] - r[0], h: r[3] - r[1], kind: "change", value: s.contents, size: 12, m: s });
+        setEdit({ x: r[0], y: r[1], w: r[2] - r[0], h: r[3] - r[1], kind: "change", value: s.contents, size: s.size || 12, color: s.textColor, m: s });
       }
     };
     window.addEventListener("bl-edit-mark", f);
@@ -664,7 +668,7 @@ function Overlay({ file, page, k, pw, ph, readOnly }) {
         const m = hitMark(list, ptOf(e, ref.current, k));
         if (m && (m.type === "FreeText" || m.type === "Text")) {
           const r = m.rect;
-          setEdit({ x: r[0], y: r[1], w: r[2] - r[0], h: r[3] - r[1], kind: "change", value: m.contents, size: 12, m });
+          setEdit({ x: r[0], y: r[1], w: r[2] - r[0], h: r[3] - r[1], kind: "change", value: m.contents, size: m.size || 12, color: m.textColor, m });
         }
       }}>
       {aloudMark.value && aloudMark.value.fileId === file.id && aloudMark.value.page === page && <>
@@ -703,7 +707,12 @@ function Overlay({ file, page, k, pw, ph, readOnly }) {
       {edit && <InlineEdit key={edit.x + ":" + edit.y + ":" + edit.kind} ed={edit} k={k} onDone={async (v, fmt) => {
         if (edit.kind === "change") {
           setEdit(cur => cur === edit ? null : cur);
-          if (v !== edit.m.contents) await editMark(file, page, edit.m.i, { contents: v });
+          // 1.0: the words, their size and their colour - only what changed
+          const ch = {};
+          if (v !== edit.m.contents) ch.contents = v;
+          if (fmt && fmt.size && Math.abs(fmt.size - (edit.size || 12)) > 0.05) ch.size = fmt.size;
+          if (fmt && fmt.color && JSON.stringify(fmt.color) !== JSON.stringify(edit.color || null)) ch.color = fmt.color;
+          if (Object.keys(ch).length) await editMark(file, page, edit.m.i, ch);
         } else commit(edit, v, fmt);
       }} />}
     </div>
@@ -822,14 +831,15 @@ function InlineEdit({ ed, k, onDone }) {
   const setOpt = (key, v) => { toolOpts.value = { ...toolOpts.value, [key]: v }; };
   const [fmt, setFmt] = useState(ed.kind === "text"
     ? { family: "sans", size: o0.textSize || ed.size || 12, bold: false, italic: false, color: hexToRgb(o0.textColor || "#1E1C2B") }
-    : { family: l.family || "sans", size: Math.round((l.size || ed.size || 11) * 10) / 10, bold: !!l.bold, italic: !!l.italic, color: l.color || null });
+    : { family: l.family || "sans", size: Math.round((l.size || ed.size || 11) * 10) / 10, bold: !!l.bold, italic: !!l.italic, color: l.color || ed.color || null });
   // 1.0: what is written is kept however you leave the box (a click elsewhere, another tool, scrolling): no Enter needed
   const val = useRef(ed.value || ""), fmtR = useRef(fmt);
   fmtR.current = fmt;
-  const finish = () => { if (done.current) return; done.current = true; onDone(val.current, ed.kind === "edit" || ed.kind === "text" ? fmtR.current : null); };
+  const finish = () => { if (done.current) return; done.current = true; onDone(val.current, ed.kind === "edit" || ed.kind === "text" || ed.kind === "change" ? fmtR.current : null); };
   useEffect(() => { setTimeout(() => { ref.current?.focus(); if (ed.kind === "edit") ref.current?.select(); grow(); }, 20); return () => finish(); }, []);
   const grow = () => { const t = ref.current; if (!t) return; t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; };
   const size = (v) => { const z = Math.max(4, Math.min(96, Math.round(v * 10) / 10)); setFmt({ ...fmt, size: z }); if (ed.kind === "text") setOpt("textSize", z); setTimeout(grow, 0); };
+  const boxBar = ed.kind === "edit" || ed.kind === "text" || (ed.kind === "change" && ed.m?.subject !== "Sticky note");
   const colour = (c) => { setFmt({ ...fmt, color: hexToRgb(c) }); if (ed.kind === "text") setOpt("textColor", c); };
   const px = (v) => v * k * PT;
   const note = ed.kind === "note" || (ed.kind === "change" && ed.m?.subject === "Sticky note");
@@ -837,7 +847,7 @@ function InlineEdit({ ed, k, onDone }) {
   const col = fmt.color ? "#" + fmt.color.map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("") : "#1E1C2B";
   return (
     <>
-    {(ed.kind === "edit" || ed.kind === "text") && (
+    {boxBar && (
       <div class="floatbar editbar" style={{ left: px(ed.x) + "px", top: Math.max(0, px(ed.y) - 46) + "px" }} onPointerDown={(e) => { e.stopPropagation(); keep(e); }}>
         <b class="fl-name">{ed.kind === "edit" ? _t("Change text") : _t("Text")}</b>
         {ed.kind === "edit" && <span class="rseg">{[["sans", _t("Sans")], ["serif", _t("Serif")], ["mono", _t("Mono")]].map(([f, n]) => <button key={f} class={fmt.family === f ? "on" : ""} onPointerDown={keep} onClick={() => setFmt({ ...fmt, family: f })}>{n}</button>)}</span>}
@@ -852,8 +862,8 @@ function InlineEdit({ ed, k, onDone }) {
     )}
     <textarea ref={ref} class="inlineedit" defaultValue={ed.value}
       style={{ left: px(ed.x) + "px", top: px(ed.y) + "px", width: px(ed.w) + "px", minHeight: px(ed.h) + "px",
-        fontSize: px(ed.kind === "edit" || ed.kind === "text" ? fmt.size : ed.size) + "px", background: note ? (ed.paper || "#FFF1A8") : undefined,
-        ...(ed.kind === "text" ? { minHeight: Math.max(px(ed.h), px(fmt.size * 1.5)) + "px", color: col } : {}),
+        fontSize: px(ed.kind === "edit" || ed.kind === "text" || ed.kind === "change" ? fmt.size : ed.size) + "px", background: note ? (ed.paper || "#FFF1A8") : undefined,
+        ...(ed.kind === "text" || (ed.kind === "change" && !note) ? { minHeight: Math.max(px(ed.h), px(fmt.size * 1.5)) + "px", color: col } : {}),
         ...(ed.kind === "edit" ? { fontFamily: FAMS[fmt.family], fontWeight: fmt.bold ? 700 : 400, fontStyle: fmt.italic ? "italic" : "normal", color: col } : {}) }}
       placeholder={ed.kind === "note" ? _t("Write a note...") : ed.kind === "text" ? _t("Type here...") : ""}
       onPointerDown={(e) => e.stopPropagation()}
@@ -997,7 +1007,7 @@ export function Viewer({ book }) {
       }
     })();
     return () => { alive = false; };
-  }, [book.id, files.map(f => f.id + (f.md5 || "")).join()]);
+  }, [book.id, files.map(f => f.id + (f.md5 || "")).join(), engineEpoch.value]);
 
   const [H, setH] = useState(700);
   useEffect(() => {

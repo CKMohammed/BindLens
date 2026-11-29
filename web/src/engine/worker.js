@@ -54,7 +54,7 @@ function describeAnnot(a, i) {
   try { if (a.hasQuadPoints()) o.quads = a.getQuadPoints(); } catch (e) {}
   try { o.opacity = a.getOpacity(); } catch (e) {}
   try { o.modified = +a.getModificationDate(); } catch (e) {}
-  if (type === "FreeText") { const st = styleOf(a); if (st) o.style = st; try { o.size = a.getDefaultAppearance().size; } catch (e) {} }
+  if (type === "FreeText") { const st = styleOf(a); if (st) o.style = st; try { const da = a.getDefaultAppearance(); o.size = da.size; if (da.color && da.color.length === 3) o.textColor = da.color; } catch (e) {} }
   if (type === "Square" || type === "Circle") { try { const ic = a.getInteriorColor(); if (ic && ic.length) o.fill = colorOf(ic); } catch (e) {} }
   if (type === "Line") try { o.line = a.getLine(); } catch (e) {}
   if (type === "FreeText" && o.subject === "Sticky note") try { o.paper = colorOf(a.getColor()); } catch (e) {}

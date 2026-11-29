@@ -236,3 +236,28 @@ export function brandOf(st) {
   const accent = readable(c1);
   return { ...b, c1, c2, accent, soft: mix(c1, "#FFFFFF", 0.88), btn: readable(c1, 6), frameColors: [c1, mix(c1, "#FFFFFF", 0.3), c2, mix(c2, "#000000", 0.18), c1] };
 }
+
+// 1.0: HTML that came from a document (a page written in BindLens and kept inside a PDF, which anybody could have
+// changed) is cleaned before it is shown for editing: no scripts, frames or forms, no on...= handlers, no javascript: links.
+const BAD_TAGS = new Set(["SCRIPT", "IFRAME", "FRAME", "FRAMESET", "OBJECT", "EMBED", "APPLET", "LINK", "META", "BASE", "FORM", "INPUT", "BUTTON", "TEXTAREA", "SELECT", "STYLE", "TEMPLATE", "SVG", "MATH", "NOSCRIPT"]);
+export function cleanHtml(html) {
+  try {
+    const doc = new DOMParser().parseFromString("<body>" + String(html || "") + "</body>", "text/html");
+    const walk = (el) => {
+      for (const c of [...el.children]) {
+        if (BAD_TAGS.has(c.tagName)) { c.remove(); continue; }
+        for (const a of [...c.attributes]) {
+          const n = a.name.toLowerCase(), v = String(a.value || "").trim().toLowerCase().replace(/[\s\u0000-\u001f]+/g, "");
+          if (n.startsWith("on") || n === "srcdoc" || n === "formaction" || n === "xlink:href") c.removeAttribute(a.name);
+          else if ((n === "href" || n === "src" || n === "action" || n === "background" || n === "poster") &&
+            (v.startsWith("javascript:") || v.startsWith("vbscript:") || (v.startsWith("data:") && !(n === "src" && /^data:image\/(png|jpe?g|gif|webp);/.test(v))))) c.removeAttribute(a.name);
+          else if (n === "style" && /expression\(|url\(\s*['"]?\s*javascript:/i.test(a.value)) c.removeAttribute(a.name);
+        }
+        walk(c);
+      }
+    };
+    walk(doc.body);
+    return doc.body.innerHTML;
+  } catch (e) { return ""; }
+}
+export const escHtml = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

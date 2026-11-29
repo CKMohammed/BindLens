@@ -15,13 +15,13 @@ th{background:#ece9f7;font-weight:bold}
 img{max-width:100%}
 `;
 
-async function docxToHtml(buf) {
+export async function docxToHtml(buf) {
   const mammoth = await import("mammoth");
   const r = await (mammoth.default || mammoth).convertToHtml({ arrayBuffer: buf });
   return r.value;
 }
 
-async function xlsxToHtml(buf, name) {
+export async function xlsxToHtml(buf, name) {
   const XLSX = await import("xlsx");
   const wb = XLSX.read(new Uint8Array(buf), { type: "array", cellDates: true });
   let html = "";
@@ -194,13 +194,27 @@ function textToHtml(text, name) {
 }
 
 // -> {html} for the engine, or null when the engine opens the file itself
+// 1.0: Word and Excel files are turned into pages in a helper of their own, so a big spreadsheet never freezes the screen
+let ow = null, owSeq = 0;
+const owWait = new Map();
+function inOfficeWorker(kind, buf, name) {
+  if (typeof Worker === "undefined") return Promise.reject(new Error("no worker"));
+  if (!ow) {
+    ow = new Worker(new URL("./officeWorker.js", import.meta.url), { type: "module", name: "bl-office" });
+    ow.onmessage = (e) => { const w = owWait.get(e.data.id); if (!w) return; owWait.delete(e.data.id); e.data.ok ? w.resolve(e.data.html) : w.reject(new Error(e.data.error)); };
+    ow.onerror = () => { for (const [, w] of owWait) w.reject(new Error("office helper stopped")); owWait.clear(); try { ow.terminate(); } catch (x) {} ow = null; };
+  }
+  const id = ++owSeq;
+  return new Promise((resolve, reject) => { owWait.set(id, { resolve, reject }); ow.postMessage({ id, kind, buf, name }); });
+}
+
 export async function toHtml(kind, name, buf) {
   const e = ext(name);
   if (e === "eml") return emlToHtml(buf);
   if (e === "odt" || e === "odp" || e === "ods") return odfToHtml(buf);
   if (e === "rtf") return textToHtml(new TextDecoder("latin1").decode(buf), name);
-  if (kind === "word" && e === "docx") return docxToHtml(buf);
-  if (kind === "excel") return xlsxToHtml(buf, name);
+  if (kind === "word" && e === "docx") return inOfficeWorker("word", buf, name).catch(() => docxToHtml(buf));
+  if (kind === "excel") return inOfficeWorker("excel", buf, name).catch(() => xlsxToHtml(buf, name));
   if (kind === "powerpoint" && e === "pptx") return pptxToHtml(buf);
   if (kind === "text" && (e === "html" || e === "htm")) return new TextDecoder().decode(buf);
   if (kind === "text") return textToHtml(new TextDecoder().decode(buf), name);
