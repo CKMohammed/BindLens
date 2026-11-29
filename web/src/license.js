@@ -34,7 +34,7 @@ export const SHOP_TEST = (() => {
 export const linkOf = (p, yearly) => SHOP_TEST ? (yearly && p.testYear ? p.testYear : p.testMonth || "") : !LIVE ? "" : (yearly && p.buyYear ? p.buyYear : p.buyMonth || "");
 export const hasYear = (p) => !!(SHOP_TEST ? p.testYear : p.buyYear);
 // the public key of the gift codes (its private key stays on its owner's computer); empty = no codes yet
-export const GIFT_PUBLIC_KEY = "";
+export const GIFT_PUBLIC_KEY = "XlQdf3mV59YNOTW6h1O1ecwjjgtU-mmHQqZ2I4JGM1E";
 // 1.0: Dodo Payments (Lemon Squeezy closed). Its licence calls are public: no secret key in the app
 const API = SHOP_TEST ? "https://test.dodopayments.com/licenses/" : "https://live.dodopayments.com/licenses/";
 // what a licence is needed for, once the 7 days are over (reading, finding and seeing your marks stay free)
