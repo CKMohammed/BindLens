@@ -9,6 +9,10 @@
 <link rel="icon" href="../img/icon.png">
 <link rel="alternate" hreflang="en" href="https://bindlens.com/">
 <link rel="alternate" hreflang="es" href="https://bindlens.com/es/">
+<link rel="alternate" hreflang="pt" href="https://bindlens.com/pt/">
+<link rel="alternate" hreflang="fr" href="https://bindlens.com/fr/">
+<link rel="alternate" hreflang="de" href="https://bindlens.com/de/">
+<link rel="alternate" hreflang="it" href="https://bindlens.com/it/">
 <link rel="alternate" hreflang="x-default" href="https://bindlens.com/">
 <link rel="preload" href="../fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 
@@ -125,6 +129,7 @@ footer .au{opacity:.22;font-size:11px}
 .side.go i{background:var(--accent);box-shadow:0 12px 24px -12px rgba(194,51,122,.7)}.side.go svg{stroke:#fff}
 .side.ex i{background:#fff;box-shadow:inset 0 0 0 1.5px var(--accent)}.side.ex svg{stroke:var(--accent);fill:var(--accent)}
 .side:hover i{transform:scale(1.08)}
+footer .langs{display:block;width:100%;margin-top:10px;font-size:12px;color:var(--muted)}footer .langs a{margin:0}footer .langs b{font-weight:600;color:var(--ink)}
 .pcard{position:fixed;right:28px;bottom:28px;z-index:30;width:290px;box-sizing:border-box;padding:16px 18px;border-radius:20px;background:#fff;box-shadow:0 24px 60px -30px rgba(23,21,31,.5),0 0 0 1px rgba(0,0,0,.05);opacity:0;visibility:hidden;transform:translateY(12px);transition:opacity .4s,transform .4s cubic-bezier(.2,.7,.2,1),visibility 0s .4s}
 .pcard.on{opacity:1;visibility:visible;transform:none;transition:opacity .4s,transform .4s cubic-bezier(.2,.7,.2,1)}
 .pcard .ph{display:flex;justify-content:space-between;align-items:center;margin:0 22px 8px 0}.pcard .ph b{font-size:15px}.pcard .ph span{font-size:11px;font-weight:700;color:var(--accent);background:#FDEFF5;padding:3px 8px;border-radius:999px;letter-spacing:.02em}
@@ -264,7 +269,7 @@ footer .au{opacity:.22;font-size:11px}
 <a class="brand" href="#"><img src="../img/icon.png" alt=""><b>Bind<span>Lens</span></b></a>
 <div class="fl"><a href="mailto:support@bindlens.com">support@bindlens.com</a><a href="/app/privacy.es.html">Privacidad</a><a href="/app/terms.es.html">Condiciones</a><a href="/" onclick="try{localStorage.setItem('bl_lang','en')}catch(e){}">English</a></div>
 <span>BindLens 1.0 <span class="au">· © 2026 M. Chahboune Kadi</span></span>
-</div></footer>
+</div><span class="langs"><a href="/" onclick="try{localStorage.setItem('bl_lang','en')}catch(e){}">English</a> · <b>Español</b> · <a href="/pt/" onclick="try{localStorage.setItem('bl_lang','pt')}catch(e){}">Português</a> · <a href="/fr/" onclick="try{localStorage.setItem('bl_lang','fr')}catch(e){}">Français</a> · <a href="/de/" onclick="try{localStorage.setItem('bl_lang','de')}catch(e){}">Deutsch</a> · <a href="/it/" onclick="try{localStorage.setItem('bl_lang','it')}catch(e){}">Italiano</a></span></footer>
 <script>
 /* Start: the sign-in appears in the tablet (Google Drive or OneDrive) instead of a new page */
 (function(){var t=document.querySelector('.tablet');if(!t)return;var L=t.querySelector('.login'),x=t.querySelector('.lx');
