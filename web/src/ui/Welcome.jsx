@@ -51,7 +51,7 @@ export function Legal() {
   return (
     <Dialog title={_t("Licence, privacy and legal")} icon="info" onClose={close} cls="mid">
       <h3 style={{ margin: "0 0 6px" }}>{_t("Licence")}</h3>
-      <p class="small">{_t("BindLens is free software, made by Mohammed Chahboune Kadi, under the GNU Affero General Public License 3.0 (AGPL). You may use it, study it, change it and share it under that licence. The full source code of BindLens Web and of the Windows app is at")} <a href="https://github.com/CKMohammed/BindLens" target="_blank" rel="noopener">{_t("github.com/CKMohammed/BindLens")}</a>.</p>
+      <p class="small">{_t("BindLens is free software, made by M.C.K., under the GNU Affero General Public License 3.0 (AGPL). You may use it, study it, change it and share it under that licence. The full source code of BindLens Web and of the Windows app is at")} <a href="https://github.com/CKMohammed/BindLens" target="_blank" rel="noopener">{_t("github.com/CKMohammed/BindLens")}</a>.</p>
       <p class="small">{_t("BindLens Web is built with MuPDF (Artifex Software, AGPL), Preact (MIT), SheetJS (Apache 2.0), ExcelJS (MIT), mammoth (BSD), JSZip (MIT) and Tesseract.js (Apache 2.0).")}</p>
       <h3 style={{ margin: "16px 0 6px" }}>{_t("Privacy")}</h3>
       <ul class="small" style={{ paddingLeft: 18, lineHeight: 1.55 }}>

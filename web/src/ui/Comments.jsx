@@ -7,7 +7,7 @@ import { Icon } from "./icons.jsx";
 import { openMenu, confirm } from "./dialogs.jsx";
 import { scrollTo, selectedMark } from "./Viewer.jsx";
 import { getDoc, call, afterEdit, onDocChange, readOnce, fileFor } from "../docs.js";
-import { initials } from "../util.js";
+import { initials, dotInitials } from "../util.js";
 import { _t, _n, loc } from "../i18n.js";
 
 export { commentsOpen };
@@ -145,7 +145,7 @@ function Thread({ c, focus, refIt, onGo, onReply, onResolve, onDelete, busy, man
   return (
     <div class={"cm-card" + (focus ? " focus" : "") + (c.done ? " done" : "")} ref={focus ? refIt : null} onClick={(e) => { if (!/TEXTAREA|BUTTON|INPUT/.test(e.target.tagName) && !e.target.closest("button")) onGo(); }}>
       <div class="cm-who">
-        <Person name={c.author} /><b class="small ellipsis">{c.author || _t("Someone")}</b><span class="tiny muted">{when(c.modified)}</span>
+        <Person name={c.author} /><span class="tiny cm-au" title={c.author || ""}>{dotInitials(c.author) || _t("Someone")}</span><span class="tiny muted">{when(c.modified)}</span>
         <span class="grow" />
         <button class="ib" title={c.done ? _t("Open it again") : _t("Resolve: it is done")} onClick={() => onResolve(!c.done)}><Icon n={c.done ? "undo" : "check"} size={16} /></button>
         <button class="ib" title={_t("More")} onClick={(e) => openMenu(e, [{ label: _t("Go to its page"), icon: "right", run: onGo }, "-", { label: _t("Delete the comment"), icon: "trash", danger: true, run: onDelete }])}><Icon n="more" size={16} /></button>
@@ -154,7 +154,7 @@ function Thread({ c, focus, refIt, onGo, onReply, onResolve, onDelete, busy, man
       <div class="tiny muted cm-where">{many ? c.file.name + " · " : ""}{_t("page")} {c.page + 1}{c.done ? _t(" · resolved") : ""}</div>
       {c.replies.map((r, i) => (
         <div key={i} class="cm-reply">
-          <div class="cm-who"><Person name={r.author} /><b class="small ellipsis">{r.author || _t("Someone")}</b><span class="tiny muted">{when(r.modified)}</span></div>
+          <div class="cm-who"><Person name={r.author} /><span class="tiny cm-au" title={r.author || ""}>{dotInitials(r.author) || _t("Someone")}</span><span class="tiny muted">{when(r.modified)}</span></div>
           <div class="cm-text">{r.contents}</div>
         </div>
       ))}

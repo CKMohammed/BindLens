@@ -169,7 +169,14 @@ label.chk{display:flex;align-items:center;gap:8px;cursor:pointer}
 .selbox .handle{position:absolute;width:12px;height:12px;background:#fff;border:2px solid var(--accent);border-radius:50%;pointer-events:auto;right:-7px;bottom:-7px;cursor:nwse-resize}
 .marktip{position:absolute;z-index:5;display:flex;gap:4px;background:var(--panel);border-radius:12px;box-shadow:var(--shadow);padding:5px;border:1px solid var(--line)}
 .inkpath{position:absolute;inset:0;pointer-events:none;overflow:visible}
-.inlineedit{position:absolute;z-index:4;border:1.5px solid var(--accent);background:rgba(255,255,255,.95);outline:none;resize:none;padding:2px 4px;line-height:1.25;font-family:Helvetica,Arial,sans-serif;border-radius:3px;box-shadow:var(--shadow2)}
+.inlineedit{position:absolute;z-index:4;border:1px dashed var(--accent);background:transparent;outline:none;resize:none;padding:2px 4px;line-height:1.25;font-family:Helvetica,Arial,sans-serif;border-radius:2px;box-shadow:none;caret-color:var(--accent);overflow:hidden}
+/* 1.0: a new text box is see-through while you write (the page shows through it); changing the PDF's own words, the
+   box is the paper itself (the old words are hidden under it), with only a thin edge */
+.inlineedit.k-text{background:transparent}
+.inlineedit.k-text:placeholder-shown{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.inlineedit.k-change{background:rgba(255,255,255,.97)}
+.inlineedit.k-edit{background:#fff;border:1px solid color-mix(in srgb,var(--accent) 70%,transparent);padding:0 1px;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 14%,transparent);white-space:pre-wrap}
+.inlineedit.k-note{border-style:solid;box-shadow:var(--shadow2)}
 .mediacard{width:var(--pw);max-width:100%;background:var(--panel);border-radius:12px;box-shadow:var(--shadow2);overflow:hidden}
 .mediacard video,.mediacard audio{display:block;width:100%;background:#000}
 .mediacard .other{padding:26px;display:flex;align-items:center;gap:14px}
@@ -1490,3 +1497,17 @@ body.bkdrag,body.bkdrag *{cursor:grabbing!important;user-select:none}
 .planchip.on{color:var(--accent,#C2337A);border-color:color-mix(in srgb,var(--accent,#C2337A) 35%,transparent);opacity:.9}
 .planchip.up{background:var(--accent,#C2337A);border-color:transparent;color:#fff;opacity:1}
 @media (max-width:640px){.planchip span{display:none}.planchip{padding:0 7px}}
+/* 1.0: My licence - the plan you have, clearly */
+.subcard{border:1px solid var(--line,#E4E0F0);border-radius:16px;padding:14px 16px;background:linear-gradient(180deg,var(--accent-soft,rgba(124,92,255,.07)),transparent 70%);margin:4px 0 6px}
+.subtop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.subbadge{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;letter-spacing:.06em;padding:3px 9px;border-radius:999px;background:var(--accent);color:#fff}
+.substate{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.substate.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.substate.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.substate.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.subgrid{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:12px 0 0;font-size:14px}
+.subgrid dt{color:var(--muted,#6E6A80)}.subgrid dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.subwelcome{padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--ok) 13%,transparent);margin-bottom:10px;font-size:14px}
+.lic-paid{gap:8px;padding:10px 12px;border-radius:12px;background:var(--bg2,#F4F2F8);margin:0 0 6px}
+.lic-more{margin-top:6px;padding-left:4px}
+.cm-au{opacity:.38;letter-spacing:.04em;font-weight:600}

@@ -14,6 +14,7 @@ import { openPanel } from "../actions.js";
 import { pip } from "./Gallery.jsx";
 import { _t, _tv } from "../i18n.js";
 import { consult } from "../consult.js";
+import { paidOk, need } from "../license.js";
 
 export const docState = signal({});        // fileId -> {status, pages, readOnly, error, v}
 // 1.0: the engine started again: every document is drawn again from its file
@@ -432,7 +433,9 @@ function Overlay({ file, page, k, pw, ph, readOnly }) {
     }
     if (t === "edit") {
       const doc = await getDoc(file);
-      const line = await call("lineAt", doc.key, page, p);
+      // 1.0: the whole paragraph (not line by line), like a word processor
+      let line = await call("paraAt", doc.key, page, p).catch(() => null);
+      if (!line) line = await call("lineAt", doc.key, page, p);
       if (!line) {
         if (!(await call("hasText", doc.key, page))) {
           const ok = await confirm(_t("This page is a scan"), _t("To change its words, BindLens first reads them (it takes a moment). Read the words of this page?"), { ok: _t("Read the words") });
@@ -447,7 +450,10 @@ function Overlay({ file, page, k, pw, ph, readOnly }) {
         toast(_t("Click on a line of text to change it."));
         return;
       }
-      setEdit({ x: line.bbox.x - 2, y: line.bbox.y - 2, w: Math.max(line.bbox.w + 40, 120), h: line.bbox.h + 6, kind: "edit", value: line.text, size: line.size, line });
+      if (line.rects) {
+        const L0 = Math.min(line.left, line.x);
+        setEdit({ x: L0 - 1, y: line.bbox.y - 1, w: Math.max(line.right - L0 + 3, 60), h: line.bbox.h + 2, kind: "edit", value: line.text, size: line.size, line, pt: p });
+      } else setEdit({ x: line.bbox.x - 2, y: line.bbox.y - 2, w: Math.max(line.bbox.w + 40, 120), h: line.bbox.h + 6, kind: "edit", value: line.text, size: line.size, line });
     }
   };
 
@@ -595,11 +601,24 @@ function Overlay({ file, page, k, pw, ph, readOnly }) {
 
   const commit = async (ed, value, fmt) => {
     setEdit(cur => cur === ed ? null : cur);          // a new box opened meanwhile stays open
-    const v = (value || "").replace(/\s+$/, "");
+    const v = ed.kind === "edit" ? (value || "").replace(/\n+$/, "") : (value || "").replace(/\s+$/, "");
     if (ed.kind === "edit") {
       const l0 = ed.line;
       const same = !fmt || (fmt.family === (l0.family || "sans") && Math.abs(fmt.size - l0.size) < 0.05 && !!fmt.bold === !!l0.bold && !!fmt.italic === !!l0.italic && JSON.stringify(fmt.color) === JSON.stringify(l0.color || null));
       if (v === l0.text && same) return;
+      if (l0.rects) {
+        // 1.0: the paragraph again, with your words: wrapped in its own box, its font kept when it has the letters;
+        // everything taken out = the words are gone
+        const keepFont = same || (fmt && fmt.family === (l0.family || "sans") && !!fmt.bold === !!l0.bold && !!fmt.italic === !!l0.italic);
+        const sz = fmt ? fmt.size : l0.size;
+        const doc = await getDoc(file);
+        await call("replaceParagraph", doc.key, page, { rects: l0.rects, text: v, x: l0.x, y: l0.y, left: l0.left, right: l0.right,
+          lead: l0.lead * (sz / l0.size), justify: l0.justify, size: sz, family: fmt ? fmt.family : l0.family, bold: fmt ? fmt.bold : l0.bold,
+          italic: fmt ? fmt.italic : l0.italic, color: (fmt && fmt.color) || l0.color, fontName: keepFont ? l0.fontName : "" });
+        afterEdit(file.id, "marks", page);
+        placed(file, page, -1, false);
+        return;
+      }
       const l = fmt ? { ...l0, family: fmt.family, size: fmt.size, bold: fmt.bold, italic: fmt.italic, color: fmt.color || l0.color } : l0;
       const doc = await getDoc(file);
       await call("replaceText", doc.key, page, [l.bbox.x - 0.5, l.bbox.y, l.bbox.x + l.bbox.w + 0.5, l.bbox.y + l.bbox.h],
@@ -821,6 +840,32 @@ function textWidth(lines, size) {
   } catch (e) { return Math.max(...lines.map(l => l.length)) * size * 0.56; }
 }
 
+// 1.0: where you clicked in a paragraph, the cursor goes (a hidden copy of the box tells which letter is there)
+function caretAt(t, x, y, scale) {
+  try {
+    const cs = getComputedStyle(t), m = document.createElement("div");
+    for (const p of ["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textIndent", "paddingLeft", "paddingTop", "paddingRight", "borderLeftWidth", "borderTopWidth", "boxSizing"]) m.style[p] = cs[p];
+    Object.assign(m.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre-wrap", overflowWrap: "break-word", width: t.clientWidth + "px", left: t.offsetLeft + "px", top: t.offsetTop + "px" });
+    const v = t.value, toks = v.split(/(\s+)/);
+    let i = 0;
+    for (const w of toks) { const sp = document.createElement("span"); sp.textContent = w; sp.dataset.at = i; i += w.length; m.appendChild(sp); }
+    t.parentElement.appendChild(m);
+    const mr = m.getBoundingClientRect(), px = x * scale, py = y * scale;
+    let best = v.length, bd = 1e9;
+    for (const sp of m.children) {
+      if (!sp.textContent.trim()) continue;
+      for (const r of sp.getClientRects()) {
+        const rx = r.left - mr.left, ry = r.top - mr.top;
+        const dy = py < ry ? ry - py : py > ry + r.height ? py - ry - r.height : 0, dx = px < rx ? rx - px : px > rx + r.width ? px - rx - r.width : 0;
+        const dd = dy * 4 + dx;
+        if (dd < bd) { bd = dd; const f = Math.max(0, Math.min(1, (px - rx) / Math.max(1, r.width))); best = +sp.dataset.at + Math.round(f * sp.textContent.length); }
+      }
+    }
+    m.remove();
+    return best;
+  } catch (e) { return t.value.length; }
+}
+
 // Ctrl+E: changing a line of the PDF's own text - a small bar over it to change its font, size, bold, italic, colour
 const FAMS = { sans: "Helvetica,Arial,sans-serif", serif: "'Times New Roman',Times,serif", mono: "'Courier New',Courier,monospace" };
 function InlineEdit({ ed, k, onDone }) {
@@ -836,7 +881,13 @@ function InlineEdit({ ed, k, onDone }) {
   const val = useRef(ed.value || ""), fmtR = useRef(fmt);
   fmtR.current = fmt;
   const finish = () => { if (done.current) return; done.current = true; onDone(val.current, ed.kind === "edit" || ed.kind === "text" || ed.kind === "change" ? fmtR.current : null); };
-  useEffect(() => { setTimeout(() => { ref.current?.focus(); if (ed.kind === "edit") ref.current?.select(); grow(); }, 20); return () => finish(); }, []);
+  useEffect(() => { setTimeout(() => {
+    const t = ref.current; if (!t) return;
+    t.focus();
+    if (ed.kind === "edit" && l.rects && ed.pt) { grow(); const at = caretAt(t, ed.pt[0] - ed.x, ed.pt[1] - ed.y, k * PT); t.setSelectionRange(at, at); }
+    else if (ed.kind === "edit") t.select();
+    grow();
+  }, 20); return () => finish(); }, []);
   const grow = () => { const t = ref.current; if (!t) return; t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; };
   const size = (v) => { const z = Math.max(4, Math.min(96, Math.round(v * 10) / 10)); setFmt({ ...fmt, size: z }); if (ed.kind === "text") setOpt("textSize", z); setTimeout(grow, 0); };
   const boxBar = ed.kind === "edit" || ed.kind === "text" || (ed.kind === "change" && ed.m?.subject !== "Sticky note");
@@ -860,8 +911,9 @@ function InlineEdit({ ed, k, onDone }) {
         <span class="tiny muted">{_t("Click outside to keep · Esc to undo")}</span>
       </div>
     )}
-    <textarea ref={ref} class="inlineedit" defaultValue={ed.value}
+    <textarea ref={ref} rows={1} class={"inlineedit k-" + ed.kind + (note ? " k-note" : "")} defaultValue={ed.value} spellcheck={ed.kind !== "edit"}
       style={{ left: px(ed.x) + "px", top: px(ed.y) + "px", width: px(ed.w) + "px", minHeight: px(ed.h) + "px",
+        ...(ed.kind === "edit" && l.rects ? { lineHeight: px(l.lead * (fmt.size / (l.size || fmt.size))) + "px", textIndent: px(l.x - Math.min(l.left, l.x)) + "px" } : {}),
         fontSize: px(ed.kind === "edit" || ed.kind === "text" || ed.kind === "change" ? fmt.size : ed.size) + "px", background: note ? (ed.paper || "#FFF1A8") : undefined,
         ...(ed.kind === "text" || (ed.kind === "change" && !note) ? { minHeight: Math.max(px(ed.h), px(fmt.size * 1.5)) + "px", color: col } : {}),
         ...(ed.kind === "edit" ? { fontFamily: FAMS[fmt.family], fontWeight: fmt.bold ? 700 : 400, fontStyle: fmt.italic ? "italic" : "normal", color: col } : {}) }}
@@ -870,7 +922,7 @@ function InlineEdit({ ed, k, onDone }) {
       onInput={(e) => { val.current = e.currentTarget.value; grow(); }}
       onKeyDown={(e) => {
         if (e.key === "Escape") { done.current = true; onDone(ed.value); }
-        if (e.key === "Enter" && (ed.kind === "edit" || e.ctrlKey || e.metaKey)) { e.preventDefault(); finish(); }
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey || (ed.kind === "edit" && !l.rects))) { e.preventDefault(); finish(); }
       }}
       onBlur={finish} />
     </>
@@ -1315,6 +1367,20 @@ async function copySelected() {
   toast(_t("A copy - drag it where you want it."));
 }
 
+// 1.0: the words chosen with the arrow, taken out of the PDF (the button in their bar, or Delete) - Ctrl+Z brings them back
+async function removeSelWords(s) {
+  if (!s || !s.quads || !s.quads.length) return;
+  if (!paidOk()) { need("edit"); return; }
+  const file = fileFor(s.fileId);
+  if (!file || docState.value[file.id]?.readOnly) return;
+  const rects = s.quads.map(q => [Math.min(q[0], q[4]) - 0.3, Math.min(q[1], q[3]), Math.max(q[2], q[6]) + 0.3, Math.max(q[5], q[7])]);
+  textSel.value = null;
+  const doc = await getDoc(file);
+  await call("removeWords", doc.key, s.page, rects);
+  afterEdit(file.id, "marks", s.page);
+  toast(_t("Words taken out. Ctrl+Z brings them back."));
+}
+
 // the small bar for the selected mark: colour, style, change the words, take it off
 const TEXT_STYLES = [["plain", _t("Plain")], ["outline", _t("Outline")], ["label", _t("Label")], ["solid", _t("Solid")], ["dashed", _t("Dashed")], ["marker", _t("Marker")]];
 // the words you chose with the arrow: a small bar just above them - highlight (in a colour), underline, strike out,
@@ -1360,6 +1426,7 @@ function TextSelBar() {
         <button class="ib" title={_t("Highlight")} onClick={() => mark("Highlight", rgb(o.color))}><Icon n="highlighter" size={17} /></button>
         <button class="ib" title={_t("Underline")} onClick={() => mark("Underline", [0.85, 0.2, 0.3])}><Icon n="line" size={17} /></button>
         <button class="ib" title={_t("Strike out")} onClick={() => mark("StrikeOut", [0.85, 0.2, 0.3])}><Icon n="x" size={17} /></button>
+        <button class="ib" title={_t("Take these words out of the PDF (Delete)")} onClick={() => removeSelWords(s)}><Icon n="trash" size={17} /></button>
         <button class="ib" title={_t("Comment on these words")} onClick={() => { textSel.value = null; commentsOpen.value = { draft: { fileId: file.id, page: s.page, x: Math.max(q[2], q[6]) + 6, y: Math.min(q[1], q[3]) } }; }}><Icon n="comment" size={17} /></button>
         <span class="fl-sep" />
       </>}
@@ -1485,6 +1552,10 @@ window.addEventListener("keydown", async (e) => {
     e.preventDefault();
     const f = fileFor(sel.fileId);
     if (f) { await deleteMark(f, sel.page, sel.i); selectedMark.value = null; }
+  }
+  if (!sel && (e.key === "Delete" || e.key === "Backspace") && textSel.value?.done && !textSel.value.temp && textSel.value.text?.trim()) {
+    e.preventDefault();
+    removeSelWords(textSel.value);
   }
   if (e.key === "Escape") { selectedMark.value = null; textSel.value = null; }
   if (sel && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { e.preventDefault(); copySelected(); }

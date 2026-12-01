@@ -16,6 +16,15 @@ export function shortName(n) {
   return w[0][0].toUpperCase() + ". " + w.slice(1).join(" ");
 }
 
+// 1.0: a name as discreet initials with dots ("Mohammed Chahboune Kadi" -> "M.C.K.")
+export function dotInitials(name) {
+  const n = String(name || "").trim();
+  if (!n) return "";
+  const src = /@/.test(n) ? n.split("@")[0].replace(/[._-]+/g, " ") : n;
+  const w = src.replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/).filter(Boolean);
+  return w.slice(0, 4).map(x => x[0].toUpperCase() + ".").join("");
+}
+
 export function initials(name) {
   const words = (name || "?").replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/).filter(Boolean);
   if (!words.length) return "?";

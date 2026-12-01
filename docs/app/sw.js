@@ -21,6 +21,7 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const u = new URL(req.url);
   if (u.origin !== self.location.origin || !u.pathname.startsWith("/app/") || u.pathname === "/app/sw.js") return;
+  if (u.searchParams.has("license_key") || u.searchParams.has("payment_id")) return;   // a licence key is never kept here
   // files whose names change with every version (assets, fonts): the copy kept, or the network once
   if (u.pathname.startsWith("/app/assets/") || u.pathname.startsWith("/app/fonts/")) {
     e.respondWith(caches.open(CACHE).then(async (c) => {

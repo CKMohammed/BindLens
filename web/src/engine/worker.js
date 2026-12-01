@@ -166,9 +166,11 @@ function addTextToPage(d, pageIndex, items, cover) {
   if (cover) {
     // on a scan the old words are part of the picture: paint them over with the paper's colour first
     const tp = (x, y) => [inv[0] * x + inv[2] * y + inv[4], inv[1] * x + inv[3] * y + inv[5]];
-    const a = tp(cover.rect[0], cover.rect[1]), b = tp(cover.rect[2], cover.rect[3]);
     const [cr, cg, cb] = cover.color || [1, 1, 1];
-    cs += `${cr.toFixed(3)} ${cg.toFixed(3)} ${cb.toFixed(3)} rg ${Math.min(a[0], b[0]).toFixed(2)} ${Math.min(a[1], b[1]).toFixed(2)} ${Math.abs(b[0] - a[0]).toFixed(2)} ${Math.abs(b[1] - a[1]).toFixed(2)} re f\n`;
+    for (const rc of cover.rects || [cover.rect]) {
+      const a = tp(rc[0], rc[1]), b = tp(rc[2], rc[3]);
+      cs += `${cr.toFixed(3)} ${cg.toFixed(3)} ${cb.toFixed(3)} rg ${Math.min(a[0], b[0]).toFixed(2)} ${Math.min(a[1], b[1]).toFixed(2)} ${Math.abs(b[0] - a[0]).toFixed(2)} ${Math.abs(b[1] - a[1]).toFixed(2)} re f\n`;
+    }
   }
   for (const it of items) {
     // 1.0: the document's own font, when it has every letter of the new words (so the line looks as before)
@@ -185,7 +187,8 @@ function addTextToPage(d, pageIndex, items, cover) {
     const [r, g, b] = it.color || [0, 0, 0];
     const px = inv[0] * it.x + inv[2] * it.y + inv[4];
     const py = inv[1] * it.x + inv[3] * it.y + inv[5];
-    cs += `BT /${fname} ${it.size.toFixed(2)} Tf ${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} rg ` +
+    if (!it.text) continue;
+    cs += `BT /${fname} ${it.size.toFixed(2)} Tf ${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} rg ` + (it.tw ? `${it.tw.toFixed(3)} Tw ` : "") +
       `1 0 0 1 ${px.toFixed(2)} ${py.toFixed(2)} Tm ${pdfString(it.text)} Tj ET\n`;
   }
   cs += "Q\n";
@@ -729,6 +732,140 @@ function deepCopy(d, v) {
   return v;
 }
 
+// ---- 1.0: a paragraph of the PDF's own text, as the eye sees it ----
+// the lines of a page (pieces of one line, on one baseline and close together, are one line), top to bottom
+function visualRows(js) {
+  const ls = [];
+  for (const b of js.blocks) if (b.type === "text") for (const l of b.lines) if (l.text && l.text.trim() && !l.wmode) ls.push(l);
+  const cy = (l) => l.bbox.y + l.bbox.h / 2;
+  ls.sort((a, b) => cy(a) - cy(b) || a.bbox.x - b.bbox.x);
+  const rows = [];
+  for (const l of ls) {
+    const sz = (l.font && l.font.size) || l.bbox.h;
+    let row = null;
+    for (let i = rows.length - 1; i >= 0 && i >= rows.length - 16; i--) {
+      const r = rows[i];
+      if (Math.abs(r.cy - cy(l)) < Math.max(2, r.h * 0.35) && Math.abs(r.h - l.bbox.h) < r.h * 0.6) {
+        const gap = l.bbox.x - r.x1, back = r.x0 - (l.bbox.x + l.bbox.w);
+        if ((gap < sz * 2.2 && gap > -sz) || (back < sz * 2.2 && back > -sz)) { row = r; break; }
+      }
+    }
+    if (!row) { row = { parts: [], x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, cy: cy(l), h: l.bbox.h }; rows.push(row); }
+    row.parts.push(l);
+    row.x0 = Math.min(row.x0, l.bbox.x); row.x1 = Math.max(row.x1, l.bbox.x + l.bbox.w);
+    row.y0 = Math.min(row.y0, l.bbox.y); row.y1 = Math.max(row.y1, l.bbox.y + l.bbox.h);
+  }
+  for (const r of rows) {
+    r.parts.sort((u, v) => u.bbox.x - v.bbox.x);
+    const f = r.parts.reduce((a, l) => (l.text.trim().length > a.text.trim().length ? l : a), r.parts[0]).font || {};
+    r.font = f; r.size = f.size || r.h;
+    r.bold = f.weight === "bold" || /bold|black|heavy|semibold/i.test(f.name || "");
+    r.base = r.parts[0].y; r.x = r.parts[0].x;
+    let text = "";
+    r.parts.forEach((l, k) => {
+      if (k) { const gap = l.bbox.x - (r.parts[k - 1].bbox.x + r.parts[k - 1].bbox.w); text += gap > r.size * 0.2 && !/\s$/.test(text) && !/^\s/.test(l.text) ? " " : ""; }
+      text += l.text;
+    });
+    r.text = text.replace(/\s+$/, "");
+  }
+  return rows;
+}
+
+const BULLET = /^\s*([•▪●◦‣⁃∙*\-–—]|\(?\d{1,3}[.)]|\(?[a-z][.)])\s/i;
+
+// the paragraph around a point: the lines above and below with the same size, font weight, left edge and spacing;
+// a short line ends it, an indented line starts it, a bullet starts a new one
+function paragraphOf(rows, hit) {
+  const i0 = rows.indexOf(hit);
+  const sz = hit.size;
+  const like = (r) => Math.abs(r.size - sz) <= sz * 0.15 && r.bold === hit.bold;
+  const overlaps = (r, a, b) => Math.min(r.x1, b) - Math.max(r.x0, a) > Math.min(r.x1 - r.x0, b - a) * 0.4;
+  const P = [hit];
+  let lead = 0;
+  const left = () => (P.length > 1 ? Math.min(...P.slice(1).map(r => r.x0)) : P[0].x0);
+  const right = () => Math.max(...P.map(r => r.x1));
+  // down
+  for (let i = i0 + 1; i < rows.length && P.length < 80; i++) {
+    const last = P[P.length - 1], r = rows[i];
+    if (r.y0 < last.cy) continue;                                   // another column on the same line
+    if (!overlaps(r, Math.min(left(), last.x0), right())) continue;
+    const g = r.base - last.base;
+    if (!like(r) || g < sz * 0.9 || g > sz * 1.95 || (lead && Math.abs(g - lead) > lead * 0.3)) break;
+    if (BULLET.test(r.text)) break;
+    if (Math.abs(r.x0 - left()) > sz * 1.3 && !(P.length === 1 && r.x0 < last.x0 && last.x0 - r.x0 < sz * 4)) break;
+    if (last.x1 < Math.max(right(), r.x1) - sz * 2.5) break;         // the line before was short: it ended the paragraph
+    lead = lead ? (lead * (P.length - 1) + g) / P.length : g;
+    P.push(r);
+  }
+  // up
+  for (let i = i0 - 1; i >= 0 && P.length < 80; i--) {
+    const top = P[0], r = rows[i];
+    if (r.y1 > top.cy) continue;
+    if (!overlaps(r, left(), right())) continue;
+    if (P.length > 1 && top.x0 > left() + sz * 0.8) break;            // the top line is indented: it is the first
+    if (BULLET.test(top.text)) break;                                 // the top line starts with a bullet: it is the first
+    const g = top.base - r.base;
+    if (!like(r) || g < sz * 0.9 || g > sz * 1.95 || (lead && Math.abs(g - lead) > lead * 0.3)) break;
+    if (r.x1 < Math.max(right(), r.x1) - sz * 2.5) break;            // a short line above ends the paragraph before
+    if (Math.abs(r.x0 - left()) > sz * 1.3 && !(r.x0 > left() && r.x0 - left() < sz * 4)) break;
+    lead = lead ? (lead * (P.length - 1) + g) / P.length : g;
+    P.unshift(r);
+  }
+  return { rows: P, lead: lead || sz * 1.2 };
+}
+
+// a line of text that fits a width (greedy, word by word; your spaces are kept)
+function wrapWords(font, size, text, widthFirst, width) {
+  const out = [];
+  for (const hard of String(text).split("\n")) {
+    const words = hard.split(" ");
+    let line = null;
+    for (const w of words) {
+      const tryL = line === null ? w : line + " " + w;
+      const avail = out.length ? width : widthFirst;
+      if (line !== null && line.trim() && textWidth(font, tryL, size) > avail) { out.push(line); line = w; }
+      else line = tryL;
+    }
+    out.push(line || "");
+  }
+  return out;
+}
+
+// cover the old words of some rectangles (and, on a scan, paint them in the paper's colour)
+function cutWords(d, p, rects) {
+  const js = stextOf(p);
+  const R = rects.map(r => [r[0], r[1], r[2], r[3]]);
+  const ux0 = Math.min(...R.map(r => r[0])), uy0 = Math.min(...R.map(r => r[1])), ux1 = Math.max(...R.map(r => r[2])), uy1 = Math.max(...R.map(r => r[3]));
+  const onImage = js.blocks.some(b => b.type === "image" && b.bbox.x < ux1 && b.bbox.x + b.bbox.w > ux0 && b.bbox.y < uy1 && b.bbox.y + b.bbox.h > uy0);
+  let cover = null;
+  if (onImage) {
+    let color = [1, 1, 1];
+    try {
+      const pix = p.toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, false, false);
+      const px = pix.getPixels(), W = pix.getWidth(), H = pix.getHeight(), n = pix.getNumberOfComponents();
+      const samples = [];
+      for (const [x, y] of [[ux0 - 3, uy0 - 3], [ux1 + 3, uy0 - 3], [ux0 - 3, uy1 + 3], [ux1 + 3, uy1 + 3]]) {
+        const xi = Math.max(0, Math.min(W - 1, Math.round(x))), yi = Math.max(0, Math.min(H - 1, Math.round(y)));
+        const o = (yi * W + xi) * n;
+        samples.push([px[o] / 255, px[o + 1] / 255, px[o + 2] / 255]);
+      }
+      samples.sort((a, b) => (b[0] + b[1] + b[2]) - (a[0] + a[1] + a[2]));
+      color = samples[0];
+    } catch (e) {}
+    cover = { rects: R.map(r => [r[0] - 1, r[1] - 1, r[2] + 1, r[3] + 1]), color };
+  }
+  for (const r of R) { const a = p.createAnnotation("Redact"); a.setRect(r); a.update(); }
+  p.applyRedactions(false, 0, 0, 0);
+  if (!cover) {
+    try {
+      const left = stextOf(p).blocks.some(bl => bl.type === "text" && bl.lines.some(l => l.text.trim() && R.some(r =>
+        l.bbox.x < r[2] - 1 && l.bbox.x + l.bbox.w > r[0] + 1 && l.bbox.y < r[3] - 1 && l.bbox.y + l.bbox.h > r[1] + 1)));
+      if (left) cover = { rects: R.map(r => [r[0] - 1, r[1] - 1, r[2] + 1, r[3] + 1]), color: [1, 1, 1] };
+    } catch (e) {}
+  }
+  return cover;
+}
+
 const api = {
   ping() { return "ok"; },
 
@@ -959,6 +1096,53 @@ const api = {
       : (/times|serif|roman|georgia|garamond|cambria/i.test(f.name || "") && !/sans/i.test(f.name || "")) || f.family === "serif" ? "serif" : "sans";
     return { bbox: best.bbox, text: best.text, x: best.x, y: best.y, size: f.size || 11, family: fam,
       bold: f.weight === "bold" || /bold/i.test(f.name || ""), italic: f.style === "italic" || /italic|oblique/i.test(f.name || ""),
+      color, fontName: f.name || "" };
+  },
+
+  // 1.0: the whole paragraph under the pointer - to change it like in a word processor
+  paraAt(key, page, pt) {
+    const d = get(key);
+    const p = d.doc.loadPage(page);
+    const js = stextOf(p);
+    const rows = visualRows(js);
+    let hit = null;
+    for (const r of rows) {
+      if (pt[0] >= r.x0 - 2 && pt[0] <= r.x1 + 2 && pt[1] >= r.y0 - 2 && pt[1] <= r.y1 + 2) { if (!hit || r.y1 - r.y0 < hit.y1 - hit.y0) hit = r; }
+    }
+    if (!hit) return null;
+    const { rows: P, lead } = paragraphOf(rows, hit);
+    // the text, as one: lines joined by a space ("docu-" + "ment" -> "document")
+    let text = "";
+    P.forEach((r, k) => {
+      if (!k) { text = r.text; return; }
+      if (/[A-Za-zÀ-ɏ]-$/.test(text) && /^[a-zß-ɏ]/.test(r.text)) text = text.slice(0, -1) + r.text;
+      else text += " " + r.text.replace(/^\s+/, "");
+    });
+    const x0 = Math.min(...P.map(r => r.x0)), y0 = Math.min(...P.map(r => r.y0)), x1 = Math.max(...P.map(r => r.x1)), y1 = Math.max(...P.map(r => r.y1));
+    const left = P.length > 1 ? Math.min(...P.slice(1).map(r => r.x)) : P[0].x;
+    // how wide the column is: a one-line paragraph can grow to the right edge of the text around it
+    let right = x1;
+    if (P.length === 1) {
+      const col = rows.filter(r => r !== hit && Math.abs(r.x0 - hit.x0) < hit.size * 2 && Math.abs(r.cy - hit.cy) < 600).map(r => r.x1);
+      if (col.length) right = Math.max(right, Math.min(Math.max(...col), p.getBounds()[2] - 20));
+    }
+    const justify = P.length >= 3 && P.slice(0, -1).every(r => r.x1 > x1 - 1.5);
+    // the colour of its letters
+    let color = [0, 0, 0];
+    try {
+      const st = stCache(d, page);
+      let found = false;
+      st.walk({ onChar(c, origin, font, size, quad, col) {
+        if (found) return;
+        if (origin[0] >= hit.x0 - 1 && origin[1] >= hit.y0 - 1 && origin[1] <= hit.y1 + 1) { color = colorOf(col) || color; found = true; }
+      } });
+    } catch (e) {}
+    const f = hit.font || {};
+    const fam = /courier|mono/i.test(f.name || "") || f.family === "monospace" ? "mono"
+      : (/times|serif|roman|georgia|garamond|cambria/i.test(f.name || "") && !/sans/i.test(f.name || "")) || f.family === "serif" ? "serif" : "sans";
+    return { bbox: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, text, x: P[0].x, y: P[0].base, left, right, lead, justify,
+      rects: P.map(r => [r.x0 - 0.5, r.y0, r.x1 + 0.5, r.y1]), lines: P.length,
+      size: f.size || hit.size || 11, family: fam, bold: hit.bold, italic: f.style === "italic" || /italic|oblique/i.test(f.name || ""),
       color, fontName: f.name || "" };
   },
 
@@ -1348,6 +1532,60 @@ const api = {
         } catch (e) {}
       }
       addTextToPage(d, page, items, cover);
+      p.update();
+      d.st = null;
+      return true;
+    });
+  },
+
+  // 1.0: a whole paragraph changed: the old lines go, the new words are laid out in the same box - the same font
+  // (when it has every letter), size, colour and line spacing, wrapped at the same width (justified if it was)
+  replaceParagraph(key, page, P) {
+    const d = get(key);
+    return op(d, "Change the text", () => {
+      const p = loadPDFPage(d, page);
+      const pobj = p.getObject();
+      let res = pobj.getInheritable("Resources");
+      if (res && !res.isNull() && res.isIndirect()) res = res.resolve();
+      const fonts = res && !res.isNull() ? res.get("Font") : null;
+      // the font the new words are measured with: the document's own, else the closest standard one
+      let font = null, own = "";
+      if (P.fontName && fonts && !fonts.isNull()) {
+        own = ownFont(d, res, fonts, P.fontName, P.text.replace(/\n/g, " ")) || "";
+        if (own) font = d.fontCache.get(bareName(P.fontName)) || null;
+      }
+      if (!font) { own = ""; const fam = BASE14[P.family] ? P.family : "sans"; font = new mupdf.Font(BASE14[fam][(P.bold ? 1 : 0) + (P.italic ? 2 : 0)]); }
+      const cover = cutWords(d, p, P.rects);
+      const text = String(P.text || "");
+      if (text.trim()) {
+        const width = Math.max(20, P.right - P.left), first = Math.max(20, P.right - P.x);
+        const lines = wrapWords(font, P.size, text, first, width);
+        const hardEnds = new Set();
+        { let k = 0; for (const hard of text.split("\n")) { k += wrapWords(font, P.size, hard, k ? width : first, width).length; hardEnds.add(k - 1); } }
+        const items = lines.map((t, i) => {
+          const x = i ? P.left : P.x;
+          const it = { x, y: P.y + P.lead * i, text: t, size: P.size, family: P.family, bold: P.bold, italic: P.italic, color: P.color, fontName: own ? P.fontName : "" };
+          if (P.justify && !hardEnds.has(i)) {
+            const spaces = (t.match(/ /g) || []).length, room = (i ? width : first) - textWidth(font, t, P.size);
+            if (spaces && room > 0 && room < P.size * 4) it.tw = room / spaces;
+          }
+          return it;
+        });
+        addTextToPage(d, page, items, cover);
+      } else if (cover) addTextToPage(d, page, [], cover);
+      p.update();
+      d.st = null;
+      return true;
+    });
+  },
+
+  // 1.0: words of the PDF chosen with the arrow, taken out (Delete) - pictures and lines around them stay
+  removeWords(key, page, rects) {
+    const d = get(key);
+    return op(d, "Take out words", () => {
+      const p = loadPDFPage(d, page);
+      const cover = cutWords(d, p, rects);
+      if (cover) addTextToPage(d, page, [], cover);
       p.update();
       d.st = null;
       return true;

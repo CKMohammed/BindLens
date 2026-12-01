@@ -160,6 +160,32 @@ def _tr_opts(d, keys=("text", "label")):
 
 # ---- the Spanish of BindLens (English -> Spanish); "{}" in ES_PATTERNS stands for a name or a number
 ES_TEXT = {
+    'Type the new words - the whole paragraph, the same font, size and colour.  Click anywhere else to keep it (Enter: a new line).  Esc: leave it as it was.': 'Escribe las palabras nuevas: todo el párrafo, con la misma letra, tamaño y color.  Haz clic en cualquier otro sitio para guardarlo (Intro: una línea nueva).  Esc: dejarlo como estaba.',
+    'Click outside to keep · Esc to undo': 'Haz clic fuera para guardar · Esc para deshacer',
+    'Words taken out of the document.  Ctrl+Z brings them back.': 'Palabras quitadas del documento.  Ctrl+Z las devuelve.',
+    'Payment problem': 'Problema con el pago',
+    'Ends on': 'Termina el',
+    'Active': 'Activa',
+    'No - it ends on': 'No: termina el',
+    'Yes, until you cancel': 'Sí, hasta que la canceles',
+    'Up to': 'Hasta',
+    'Price': 'Precio',
+    'Next payment': 'Próximo cobro',
+    'Renews by itself': 'Se renueva sola',
+    'Account': 'Cuenta',
+    'Devices': 'Dispositivos',
+    'Since': 'Desde',
+    'Opening...': 'Abriendo...',
+    'Open the email from Dodo Payments about your purchase: it has a link to manage your subscription.': 'Abre el email de Dodo Payments de tu compra: tiene un enlace para gestionar tu suscripción.',
+    'Manage subscription': 'Gestionar suscripción',
+    'Manage subscription opens Dodo Payments: change your card, download your invoices, cancel or turn renewal back on.': '«Gestionar suscripción» abre Dodo Payments: cambia tu tarjeta, descarga tus facturas, cancela o vuelve a activar la renovación.',
+    'When the payment is done, BindLens Pro turns on here by itself.': 'Cuando termines el pago, BindLens Pro se activa aquí solo.',
+    'I have a licence key (in the email from Dodo Payments)': 'Tengo una clave de licencia (en el email de Dodo Payments)',
+    'Refunds and cancelling': 'Reembolsos y cancelación',
+    'Individual': 'Individual',
+    'Institution S': 'Institución S',
+    'Institution M': 'Institución M',
+    'Institution L': 'Institución L',
     'My licence': 'Mi licencia',
     'My licence…': 'Mi licencia…',
     'Go Pro': 'Hazte Pro',
@@ -3428,6 +3454,12 @@ PRO_PLANS = [  # (name, devices, monthly link, yearly link, monthly EUR, yearly 
     ("Institution L", 50, "https://checkout.dodopayments.com/buy/pdt_0NsxIOfDKfcvCauzepRiY?quantity=1", "", 110, 0),
 ]
 PRO_FREE_TOOLS = {None, "select", "hand", "pan"}
+# 1.0: our small helper (api.bindlens.com): the subscription behind a licence (next payment, renewal) and Dodo's
+# customer portal; after paying, Dodo shows the key on bindlens.com/app/thanks.html (copied there - BindLens sees it)
+PRO_HELPER = "https://api.bindlens.com/"
+PRO_THANKS = "https://bindlens.com/app/thanks.html"
+PRO_PORTAL = "https://customer.dodopayments.com/login/"
+PRO_KEY_RX = re.compile(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\b")
 
 
 def _ed_verify(pk, msg, sig):
@@ -3606,9 +3638,73 @@ def pro_activate(key):
     name = prod.get("name") or "BindLens Pro"
     v = pro_load()
     v["license"] = {"key": key, "instance": j.get("id"), "email": str((j.get("customer") or {}).get("email") or ""),
-                    "status": "active", "name": name, "inst": "institution" in name.lower(), "checked": time.time()}
+                    "status": "active", "name": name, "inst": "institution" in name.lower(), "checked": time.time(),
+                    "since": time.time(), "keyId": j.get("license_key_id") or "", "business": j.get("business_id") or "",
+                    "customer": (j.get("customer") or {}).get("customer_id") or "", "product": prod.get("product_id") or ""}
     pro_save(v)
     return True, "Thank you! BindLens Pro is on."
+
+
+def pro_checkout(url):
+    """The page to pay a plan - and, after paying, the thank-you page that shows (and copies) the licence key."""
+    from urllib.parse import quote
+    return url + ("&" if "?" in url else "?") + "redirect_url=" + quote(PRO_THANKS + "?for=windows", safe="")
+
+
+def _pro_helper(what, body):
+    import urllib.request
+    import urllib.error
+    req = urllib.request.Request(PRO_HELPER + what, data=json.dumps(body).encode("utf-8"), method="POST",
+                                 headers={"Content-Type": "application/json", "Accept": "application/json",
+                                          "Origin": "https://bindlens.com", "User-Agent": f"BindLens/{APP_VERSION}"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status, json.loads(r.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as ex:
+        try:
+            return ex.code, json.loads(ex.read().decode("utf-8") or "{}")
+        except Exception:
+            return ex.code, {}
+
+
+def pro_status(force=False):
+    """The subscription behind the licence: its state, the next payment, whether it renews (asked now and then)."""
+    v = pro_load()
+    L_ = v.get("license") or {}
+    if not L_.get("key") or not L_.get("keyId"):
+        return L_.get("sub")
+    if not force and time.time() - float(L_.get("subAt") or 0) < 6 * 3600:
+        return L_.get("sub")
+    try:
+        st_, j = _pro_helper("status", {"key": L_["key"], "key_id": L_["keyId"]})
+    except Exception:
+        return L_.get("sub")
+    if st_ != 200:
+        return L_.get("sub")
+    v = pro_load()
+    L2 = v.get("license") or {}
+    if L2.get("key") != L_.get("key"):
+        return None
+    L2["sub"], L2["subAt"] = j.get("sub"), time.time()
+    lic = j.get("licence") or {}
+    if lic.get("status") and lic["status"] != "active":
+        L2["status"], L2["checked"] = "inactive", time.time()
+    v["license"] = L2
+    pro_save(v)
+    return L2["sub"]
+
+
+def pro_portal_link():
+    """Dodo's customer portal for this licence (card, invoices, cancel) - straight in, or its sign-in page."""
+    L_ = pro_load().get("license") or {}
+    try:
+        if L_.get("key") and L_.get("keyId"):
+            st_, j = _pro_helper("portal", {"key": L_["key"], "key_id": L_["keyId"]})
+            if st_ == 200 and j.get("link"):
+                return j["link"]
+    except Exception:
+        pass
+    return PRO_PORTAL + L_["business"] if L_.get("business") else ""
 
 
 def pro_release():
@@ -21791,7 +21887,7 @@ class App:
                 "Windows' own - " + getattr(self, "_ownbar_why", "the frame starts under it")
             tk.Label(d, text=f"Title bar: {bar_}\nRunning from: {APP_DIR}", font=self.F(8), bg=T["panel"],
                      fg=T["muted"], wraplength=380, justify="center").pack(padx=30, pady=(8, 0))
-        tk.Label(d, text="© 2026 M. Chahboune Kadi", font=self.F(7), bg=T["panel"], fg=mix(T["muted"], T["panel"], 0.78),
+        tk.Label(d, text="© 2026 M.C.K.", font=self.F(7), bg=T["panel"], fg=mix(T["muted"], T["panel"], 0.86),
                  justify="center", wraplength=380).pack(padx=30, pady=(12, 0))   # 1.0: barely visible
         web = tk.Label(d, text="bindlens.com", font=self.F(9, "bold"), bg=T["panel"], fg=self.accent, cursor="hand2")
         web.pack(pady=(10, 0))                          # 1.0: the website (and BindLens Web, in your browser)
@@ -21830,6 +21926,9 @@ class App:
             pass
 
     def licence_dialog(self, why=""):
+        """My licence: what you have, clearly - the plan, its state, the next payment, whether it renews - and one
+        button to manage it (card, invoices, cancel). Without a plan: the plans; after paying, the key copied on the
+        thank-you page turns BindLens Pro on by itself."""
         T = self.T
         d = self._dialog("My licence")
         body = tk.Frame(d, bg=T["panel"], padx=26, pady=18)
@@ -21837,31 +21936,118 @@ class App:
         p_ = pro_plan()
         v = pro_load()
         L_ = v.get("license") or {}
-        status = {"pro": "BindLens Pro is on.", "inst": "BindLens Pro for institutions is on.",
-                  "trial": f"Trial: {pro_trial_left(v)} days left - everything is on."}.get(
-            p_, "Your 7 days are over. You can still open your books, read and see your marks.")
-        if not PRO_LIVE:
-            status = "Everything is on."
-        if why and p_ == "free":
-            tk.Label(body, text="This is part of BindLens Pro.", font=self.F(11, "bold"), bg=T["panel"],
-                     fg=T["text"]).pack(anchor="w")
-        tk.Label(body, text=status, font=self.F(10), bg=T["panel"], fg=T["muted"]).pack(anchor="w", pady=(2, 10))
         msg = tk.StringVar(value="")
-        if L_.get("key") and p_ in ("pro", "inst"):
-            row = tk.Frame(body, bg=T["panel"])
-            row.pack(fill="x", pady=(0, 10))
-            tk.Label(row, text=L_.get("name") or "BindLens Pro", font=self.F(10, "bold"), bg=T["panel"],
+        has_key = bool(L_.get("key")) and p_ in ("pro", "inst") and L_.get("status") == "active"
+        if not PRO_LIVE:
+            tk.Label(body, text="Everything is on.", font=self.F(10), bg=T["panel"], fg=T["muted"]).pack(anchor="w")
+        elif has_key:
+            card = tk.Frame(body, bg=T["bg"], padx=16, pady=12, highlightthickness=1, highlightbackground=T["border"])
+            card.pack(fill="x", pady=(0, 6))
+            top = tk.Frame(card, bg=T["bg"])
+            top.pack(fill="x")
+            tk.Label(top, text=" ★ PRO ", font=self.F(8, "bold"), bg=self.accent, fg="#FFFFFF").pack(side="left")
+            plan_name = next((nm for nm, dev, mo, yr, pm, py_ in PRO_PLANS if L_.get("product") and (L_["product"] in mo or (yr and L_["product"] in yr))),
+                             "Institution" if L_.get("inst") else "Individual")
+            tk.Label(top, text=f"  BindLens Pro · {_tr(plan_name)}", font=self.F(11, "bold"), bg=T["bg"],
                      fg=T["text"]).pack(side="left")
+            state = tk.Label(top, text="", font=self.F(8, "bold"), bg=T["bg"], fg="#2F9E6B", padx=8)
+            state.pack(side="right")
+            rows = tk.Frame(card, bg=T["bg"])
+            rows.pack(fill="x", pady=(10, 0))
+
+            def day_(iso):
+                try:
+                    t_ = time.strptime(str(iso)[:10], "%Y-%m-%d")
+                    return time.strftime("%d/%m/%Y", t_)
+                except Exception:
+                    return ""
+
+            def fill(sub):
+                for w_ in rows.winfo_children():
+                    w_.destroy()
+                yr_ = any(L_.get("product") and yr and L_["product"] in yr for nm, dev, mo, yr, pm, py_ in PRO_PLANS)
+                price = next((f"{py_} €/year" if yr_ else f"{pm} €/month" for nm, dev, mo, yr, pm, py_ in PRO_PLANS
+                              if L_.get("product") and (L_["product"] in mo or (yr and L_["product"] in yr))), "")
+                st_ = (sub or {}).get("status") or "active"
+                ending = bool(sub) and (sub.get("cancelAtEnd") or st_ == "cancelled")
+                if sub and sub.get("amount") is not None:
+                    every = "year" if sub.get("every") == "Year" else "month"
+                    price = f"{sub['amount'] / 100:g} {'€' if sub.get('currency') == 'EUR' else sub.get('currency', '')}/{every}"
+                if st_ in ("on_hold", "past_due", "failed"):
+                    state.configure(text=_tr("Payment problem"), fg="#D9484A")
+                elif ending:
+                    state.configure(text=_tr("Ends on") + " " + day_(sub.get("next")), fg="#E08A2E")
+                else:
+                    state.configure(text=_tr("Active"), fg="#2F9E6B")
+                data = [("Price", price),
+                        ("Next payment", day_(sub.get("next")) if sub and sub.get("next") and not ending else ""),
+                        ("Renews by itself", (_tr("No - it ends on") + " " + day_(sub.get("next"))) if ending else _tr("Yes, until you cancel")),
+                        ("Account", L_.get("email") or ""),
+                        ("Devices", (_tr("Up to") + f" {next((dev for nm, dev, *_ in PRO_PLANS if nm == plan_name), 2)}")),
+                        ("Since", time.strftime("%d/%m/%Y", time.localtime(float(L_["since"]))) if L_.get("since") else "")]
+                r_ = 0
+                for k_, val in data:
+                    if not val:
+                        continue
+                    tk.Label(rows, text=_tr(k_), font=self.F(9), bg=T["bg"], fg=T["muted"]).grid(row=r_, column=0, sticky="w", padx=(0, 18), pady=1)
+                    tk.Label(rows, text=val, font=self.F(9, "bold"), bg=T["bg"], fg=T["text"]).grid(row=r_, column=1, sticky="w", pady=1)
+                    r_ += 1
+            fill(L_.get("sub"))
+
+            def fresh():                                 # the newest state of the subscription, asked aside
+                sub = pro_status(True)
+
+                def show():
+                    try:
+                        if d.winfo_exists():
+                            fill(sub)
+                    except Exception:
+                        pass
+                self.root.after(0, show)
+            threading.Thread(target=fresh, daemon=True).start()
+            bt_ = tk.Frame(card, bg=T["bg"])
+            bt_.pack(fill="x", pady=(12, 0))
+
+            def manage():
+                msg.set(_tr("Opening..."))
+
+                def work():
+                    link = pro_portal_link()
+
+                    def go():
+                        if link:
+                            __import__("webbrowser").open(link)
+                            msg.set("")
+                        else:
+                            msg.set(_tr("Open the email from Dodo Payments about your purchase: it has a link to manage your subscription."))
+                    self.root.after(0, go)
+                threading.Thread(target=work, daemon=True).start()
 
             def free_():
                 d.destroy()
                 threading.Thread(target=pro_release, daemon=True).start()
                 self._toast(_tr("This computer is free again."))
                 self.root.after(1500, self._status_draw)
-            PillButton(row, self, "Free this computer", free_, kind="ghost").pack(side="right")
-        elif PRO_LIVE:
+            PillButton(bt_, self, "Manage subscription", manage, kind="accent").pack(side="left")
+            PillButton(bt_, self, "Free this computer", free_, kind="ghost").pack(side="right")
+            tk.Label(card, text="Manage subscription opens Dodo Payments: change your card, download your invoices, "
+                                "cancel or turn renewal back on.", font=self.F(8), bg=T["bg"], fg=T["muted"],
+                     wraplength=520, justify="left").pack(anchor="w", pady=(8, 0))
+        else:
+            status = {"pro": "BindLens Pro is on.", "inst": "BindLens Pro for institutions is on.",
+                      "trial": f"Trial: {pro_trial_left(v)} days left - everything is on."}.get(
+                p_, "Your 7 days are over. You can still open your books, read and see your marks.")
+            if why and p_ == "free":
+                tk.Label(body, text="This is part of BindLens Pro.", font=self.F(11, "bold"), bg=T["panel"],
+                         fg=T["text"]).pack(anchor="w")
+            tk.Label(body, text=status, font=self.F(10), bg=T["panel"], fg=T["muted"]).pack(anchor="w", pady=(2, 10))
             yearly = tk.BooleanVar(value=True)
             grid = tk.Frame(body, bg=T["panel"])
+
+            def choose(u):
+                __import__("webbrowser").open(pro_checkout(u))
+                msg.set(_tr("When the payment is done, BindLens Pro turns on here by itself."))
+                self._pro_watch_clip(time.time() + 3 * 3600)
 
             def draw():
                 for w_ in grid.winfo_children():
@@ -21875,7 +22061,7 @@ class App:
                     tk.Label(c, text=(f"{py_} €/year" if y_ else f"{pm} €/month"), font=self.F(12, "bold"),
                              bg=T["bg"], fg=self.accent).pack(anchor="w", pady=(6, 6))
                     url = yr if y_ else mo
-                    PillButton(c, self, "Choose", lambda u=url: __import__("webbrowser").open(u),
+                    PillButton(c, self, "Choose", lambda u=url: choose(u),
                                kind="soft" if i_ else "accent").pack(anchor="w")
             seg = tk.Frame(body, bg=T["panel"])
             seg.pack(anchor="w", pady=(0, 8))
@@ -21884,17 +22070,17 @@ class App:
                                selectcolor=T["panel"], activebackground=T["panel"], font=self.F(9)).pack(side="left")
             grid.pack(fill="x")
             draw()
-        if PRO_LIVE:
-            tk.Label(body, text="I have a licence key", font=self.F(9), bg=T["panel"], fg=T["muted"]).pack(
-                anchor="w", pady=(14, 2))
+        if PRO_LIVE and not has_key:
+            tk.Label(body, text="I have a licence key (in the email from Dodo Payments)", font=self.F(9),
+                     bg=T["panel"], fg=T["muted"]).pack(anchor="w", pady=(14, 2))
             kr = tk.Frame(body, bg=T["panel"])
             kr.pack(fill="x")
             kv = tk.StringVar()
             tk.Entry(kr, textvariable=kv, font=self.F(10), width=42).pack(side="left", fill="x", expand=True, ipady=4)
 
-            def act():
+            def act(key_=None):
                 msg.set(_tr("Checking..."))
-                key_ = kv.get()
+                key_ = key_ or kv.get()
 
                 def work():                              # 1.0: the check runs aside - the window never waits
                     ok, m_ = pro_activate(key_)
@@ -21905,11 +22091,33 @@ class App:
                             if ok:
                                 self._toast(_tr(m_))
                                 self._status_draw()
+                                d.destroy()
+                                self.licence_dialog()
                         except Exception:
                             pass
                     self.root.after(0, show)
                 threading.Thread(target=work, daemon=True).start()
             PillButton(kr, self, "Activate", act, kind="accent").pack(side="left", padx=(8, 0))
+            # 1.0: a licence key copied (from the thank-you page or the email) is seen here and used by itself
+            seen = {"k": ""}
+
+            def watch():
+                try:
+                    if not d.winfo_exists():
+                        return
+                    m = PRO_KEY_RX.search(self.root.clipboard_get() or "")
+                    if m and m.group(0) not in (seen["k"], getattr(self, "_pro_clip_last", "")) and \
+                            m.group(0) != (pro_load().get("license") or {}).get("key"):
+                        seen["k"] = self._pro_clip_last = m.group(0)
+                        kv.set(m.group(0))
+                        act(m.group(0))
+                except Exception:
+                    pass
+                try:
+                    d.after(1500, watch)
+                except Exception:
+                    pass
+            d.after(800, watch)
             if PRO_GIFT_KEY:
                 tk.Label(body, text="I have a gift code (and the email it was made for)", font=self.F(9),
                          bg=T["panel"], fg=T["muted"]).pack(anchor="w", pady=(12, 2))
@@ -21929,14 +22137,49 @@ class App:
                     pro_save(v2)
                     msg.set("Thank you! BindLens Pro is on.")
                 PillButton(gr, self, "Use it", gift, kind="ghost").pack(side="left", padx=(8, 0))
+        if PRO_LIVE:
             tk.Label(body, textvariable=msg, font=self.F(9), bg=T["panel"], fg=T["text"], wraplength=520,
                      justify="left").pack(anchor="w", pady=(10, 0))
-            tk.Label(body, text="Payments by Dodo Payments, with VAT. Cancel any time. Reading your books is always free.",
-                     font=self.F(8), bg=T["panel"], fg=T["muted"]).pack(anchor="w", pady=(8, 0))
+            ft = tk.Frame(body, bg=T["panel"])
+            ft.pack(anchor="w", pady=(8, 0))
+            tk.Label(ft, text="Payments by Dodo Payments, with VAT. Cancel any time. Reading your books is always free.",
+                     font=self.F(8), bg=T["panel"], fg=T["muted"]).pack(side="left")
+            rl = tk.Label(ft, text="  Refunds and cancelling", font=self.F(8, "underline"), bg=T["panel"],
+                          fg=self.accent, cursor="hand2")
+            rl.pack(side="left")
+            rl.bind("<Button-1>", lambda e: __import__("webbrowser").open(
+                "https://bindlens.com/app/refund.es.html" if app_lang() == "es" else "https://bindlens.com/app/refund.html"))
         bt = tk.Frame(d, bg=T["panel"])
         bt.pack(pady=(4, 18))
         PillButton(bt, self, "Close", d.destroy, kind="soft").pack()
         self._center(d)
+
+    def _pro_watch_clip(self, until):
+        """1.0: after choosing a plan - the licence key copied on the thank-you page turns BindLens Pro on by itself
+        (the clipboard is only looked at for a licence key, for a few hours, until it is found)."""
+        if getattr(self, "_pro_clip_on", False):
+            self._pro_clip_until = until
+            return
+        self._pro_clip_on, self._pro_clip_until = True, until
+
+        def tick():
+            if time.time() > self._pro_clip_until or pro_plan() in ("pro", "inst") and (pro_load().get("license") or {}).get("key"):
+                self._pro_clip_on = False
+                return
+            try:
+                m = PRO_KEY_RX.search(self.root.clipboard_get() or "")
+            except Exception:
+                m = None
+            if m and m.group(0) != getattr(self, "_pro_clip_last", ""):
+                self._pro_clip_last = key_ = m.group(0)
+
+                def work():
+                    ok, m_ = pro_activate(key_)
+                    if ok:
+                        self.root.after(0, lambda: (self._toast(_tr(m_)), self._status_draw()))
+                threading.Thread(target=work, daemon=True).start()
+            self.root.after(2000, tick)
+        self.root.after(2000, tick)
 
     LEGAL_TEXT = None
 
@@ -34645,7 +34888,8 @@ class App:
         if not xref and not is_shape(spec):
             spec.pop("minh", None)
         c = self.canvas
-        frame = tk.Frame(c, bg=self.accent, bd=0, highlightthickness=0)
+        # 1.0: a light, thin edge - the box looks like the page itself while you type (no heavy frame)
+        frame = tk.Frame(c, bg=mix(self.accent, box_fill_color(spec), 0.55), bd=0, highlightthickness=0)
         ed = {"g": g, "x": px, "y": py, "spec": spec, "xref": xref, "center": center, "frame": frame}
         rt = RichText(frame, base=self._box_base(spec), zoom=self.zoom, images_dir=self.images_dir,
                       on_change=self._grow_box_editor, height=1, width=8, padx=2, pady=1)
@@ -35508,6 +35752,16 @@ class App:
             return
         if getattr(self, "_ed", None):
             self._close_box_editor(save=True)
+            self.drag = None
+            return
+        if getattr(self, "_et_close", None) and not self.canvas.find_withtag("et_edit"):
+            self._et_close = None                        # (an editor already gone)
+        if getattr(self, "_et_close", None):             # 1.0: a paragraph being changed is kept by any click elsewhere
+            f_, self._et_close = self._et_close, None
+            try:
+                f_()
+            except Exception as ex:
+                _log(f"edit close: {ex}")
             self.drag = None
             return
         self.canvas.focus_set()
@@ -50641,7 +50895,7 @@ class App:
             "  the document, the whole book, odd / even), copies, the size on the paper (fit, 100% or any %),\n"
             "  orientation, colour or black & white, both sides, with or without your marks. Reports: Print too.\n\n"
             "LICENCE AND PRIVACY\n"
-            "  BindLens © 2026 M. Chahboune Kadi. It collects and sends nothing. Help > Licence, privacy and legal.\n"
+            "  BindLens © 2026 M.C.K. It collects and sends nothing. Help > Licence, privacy and legal.\n"
             "  Questions or ideas: support@bindlens.com (Help > Send feedback).\n\n"
             "OTHER\n"
             "  Ctrl+, settings · F9 library panel · F11 full screen · Ctrl+wheel zoom"))
@@ -52121,8 +52375,8 @@ class App:
                 pass
             return
         # 1.0: the author, in the corner, almost the colour of the frame - you have to look to see it
-        nm_ = st.create_text(W - 6, self.ST_H / 2, text="M. Chahboune Kadi", anchor="e", font=(self.family, 6),
-                             fill=mix(sub, self.T["bg"], 0.88))
+        nm_ = st.create_text(W - 6, self.ST_H / 2, text="M.C.K.", anchor="e", font=(self.family, 6),
+                             fill=mix(sub, self.T["bg"], 0.93))
         nb_ = st.bbox(nm_)
         # 1.0: your plan, small and quiet - a click opens My licence (plans, licence key, gift code)
         try:
@@ -52485,7 +52739,7 @@ class App:
         hit = self._event_to_page(e)
         if not hit:
             return
-        ln, page = self._et_line_at(*hit)
+        ln, page = self._et_para_at(*hit)                  # 1.0: the whole paragraph that will open
         if not ln:
             return
         r = self.fitz.Rect(ln["bbox"]) * page.rotation_matrix
@@ -52493,16 +52747,156 @@ class App:
         c.create_rectangle(x0 - 3, y0 - 2, x1 + 3, y1 + 2, outline=self.accent, width=1.4, dash=(4, 3),
                            tags="et_hover")
 
+    def _et_rows(self, d):
+        """1.0: the lines of a page as the eye sees them (pieces on one baseline, close together, are one line),
+        top to bottom - each {bbox, spans, text, x, base, size, bold, s0}."""
+        ls = []
+        for b in d.get("blocks", []):
+            for ln in b.get("lines", []):
+                if not any(sp_.get("text", "").strip() for sp_ in ln.get("spans", [])):
+                    continue
+                if tuple(map(round, ln.get("dir", (1, 0)))) != (1, 0):
+                    continue
+                ls.append(ln)
+        cy = lambda ln: (ln["bbox"][1] + ln["bbox"][3]) / 2
+        ls.sort(key=lambda ln: (cy(ln), ln["bbox"][0]))
+        rows = []
+        for ln in ls:
+            h = ln["bbox"][3] - ln["bbox"][1]
+            sz = max([sp_.get("size", h) for sp_ in ln.get("spans", [])] or [h])
+            row = None
+            for r in rows[-16:][::-1]:
+                if abs(r["cy"] - cy(ln)) < max(2, r["h"] * 0.35) and abs(r["h"] - h) < r["h"] * 0.6:
+                    gap, back = ln["bbox"][0] - r["x1"], r["x0"] - ln["bbox"][2]
+                    if -sz < gap < sz * 2.2 or -sz < back < sz * 2.2:
+                        row = r
+                        break
+            if row is None:
+                row = {"parts": [], "x0": 1e9, "x1": -1e9, "y0": 1e9, "y1": -1e9, "cy": cy(ln), "h": h}
+                rows.append(row)
+            row["parts"].append(ln)
+            row["x0"], row["x1"] = min(row["x0"], ln["bbox"][0]), max(row["x1"], ln["bbox"][2])
+            row["y0"], row["y1"] = min(row["y0"], ln["bbox"][1]), max(row["y1"], ln["bbox"][3])
+        for r in rows:
+            r["parts"].sort(key=lambda ln: ln["bbox"][0])
+            spans = []
+            for k, ln in enumerate(r["parts"]):
+                if k and spans and ln["bbox"][0] - r["parts"][k - 1]["bbox"][2] > 1:
+                    sp0 = dict(spans[-1])
+                    sp0["text"] = " "
+                    spans.append(sp0)
+                spans.extend(ln.get("spans", []))
+            r["spans"] = spans
+            r["text"] = re.sub(r"\s+$", "", "".join(sp_.get("text", "") for sp_ in spans))
+            real = [sp_ for sp_ in spans if sp_.get("text", "").strip()]
+            s0 = max(real, key=lambda sp_: len(sp_.get("text", "").strip())) if real else spans[0]
+            r["s0"], r["first"] = s0, real[0] if real else spans[0]
+            r["size"] = float(s0.get("size", r["h"]))
+            r["bold"] = bool(int(s0.get("flags", 0)) & 16) or bool(re.search(r"bold|black|heavy|semibold", s0.get("font", ""), re.I))
+            r["x"], r["base"] = float(r["first"]["origin"][0]), float(r["first"]["origin"][1])
+            r["bbox"] = (r["x0"], r["y0"], r["x1"], r["y1"])
+        return rows
+
+    def _et_para_at(self, g, px, py):
+        """1.0: the whole paragraph of the PDF's own text under a point - not line by line: the lines above and
+        below with the same size, weight, left edge and spacing (a short line ends it, an indented line or a bullet
+        starts it). -> (paragraph, page)"""
+        try:
+            page = self.book.page(g)
+        except Exception:
+            return None, None
+        pt = self.fitz.Point(px, py) * page.derotation_matrix
+        try:
+            ck = self.__dict__.get("_et_rows_cache")
+            if ck and ck[0] == (g, id(page)) and time.time() - ck[1] < 1.5:
+                rows = ck[2]
+            else:
+                rows = self._et_rows(page.get_text("dict", flags=0))
+                self._et_rows_cache = ((g, id(page)), time.time(), rows)
+        except Exception:
+            return None, page
+        hit = None
+        for r in rows:
+            if r["x0"] - 2 <= pt.x <= r["x1"] + 2 and r["y0"] - 1.5 <= pt.y <= r["y1"] + 1.5:
+                if hit is None or r["y1"] - r["y0"] < hit["y1"] - hit["y0"]:
+                    hit = r
+        if hit is None:
+            return None, page
+        sz = hit["size"]
+        like = lambda r: abs(r["size"] - sz) <= sz * 0.15 and r["bold"] == hit["bold"]
+        bullet = re.compile(r"^\s*([•▪●◦‣⁃∙*\-–—]|\(?\d{1,3}[.)]|\(?[a-z][.)])\s", re.I)
+
+        def over(r, a_, b_):
+            return min(r["x1"], b_) - max(r["x0"], a_) > min(r["x1"] - r["x0"], b_ - a_) * 0.4
+        P, lead = [hit], 0.0
+        left = lambda: min(r["x0"] for r in P[1:]) if len(P) > 1 else P[0]["x0"]
+        right = lambda: max(r["x1"] for r in P)
+        i0 = rows.index(hit)
+        for r in rows[i0 + 1:]:
+            if len(P) >= 80:
+                break
+            last = P[-1]
+            if r["y0"] < last["cy"] or not over(r, min(left(), last["x0"]), right()):
+                continue
+            gp = r["base"] - last["base"]
+            if not like(r) or gp < sz * 0.9 or gp > sz * 1.95 or (lead and abs(gp - lead) > lead * 0.3):
+                break
+            if bullet.match(r["text"]):
+                break
+            if abs(r["x0"] - left()) > sz * 1.3 and not (len(P) == 1 and r["x0"] < last["x0"] and last["x0"] - r["x0"] < sz * 4):
+                break
+            if last["x1"] < max(right(), r["x1"]) - sz * 2.5:
+                break
+            lead = (lead * (len(P) - 1) + gp) / len(P) if lead else gp
+            P.append(r)
+        for r in rows[:i0][::-1]:
+            if len(P) >= 80:
+                break
+            top = P[0]
+            if r["y1"] > top["cy"] or not over(r, left(), right()):
+                continue
+            if (len(P) > 1 and top["x0"] > left() + sz * 0.8) or bullet.match(top["text"]):
+                break
+            gp = top["base"] - r["base"]
+            if not like(r) or gp < sz * 0.9 or gp > sz * 1.95 or (lead and abs(gp - lead) > lead * 0.3):
+                break
+            if r["x1"] < max(right(), r["x1"]) - sz * 2.5:
+                break
+            if abs(r["x0"] - left()) > sz * 1.3 and not (r["x0"] > left() and r["x0"] - left() < sz * 4):
+                break
+            lead = (lead * (len(P) - 1) + gp) / len(P) if lead else gp
+            P.insert(0, r)
+        text = ""
+        for k, r in enumerate(P):
+            if not k:
+                text = r["text"]
+            elif re.search(r"[A-Za-zÀ-ɏ]-$", text) and re.match(r"[a-zß-ɏ]", r["text"]):
+                text = text[:-1] + r["text"]
+            else:
+                text += " " + r["text"].lstrip()
+        x1 = max(r["x1"] for r in P)
+        rt = x1
+        if len(P) == 1:
+            col = [r["x1"] for r in rows if r is not hit and abs(r["x0"] - hit["x0"]) < sz * 2]
+            if col:
+                rt = max(rt, min(max(col), page.rect.width - 20))
+        return {"rows": P, "text": text, "x": P[0]["x"], "base": P[0]["base"],
+                "left": min(r["x"] for r in P[1:]) if len(P) > 1 else P[0]["x"], "right": rt,
+                "lead": lead or sz * 1.2, "size": sz, "s0": hit["s0"],
+                "bbox": (min(r["x0"] for r in P), min(r["y0"] for r in P), x1, max(r["y1"] for r in P)),
+                "spans": hit["spans"]}, page
+
     def edit_text_at(self, g, px, py):
-        """Click a line of the PDF's own text: it opens for typing, in place; Enter changes it in the file (the same
-        font, size and colour), Esc leaves it as it was."""
+        """Click the PDF's own text: its whole paragraph opens for typing, in place - like a word processor. What
+        you write is kept when you click anywhere else (no Enter needed; Enter makes a new line); the same font,
+        size, colour and line spacing, wrapped at the same width. Empty it to take the words out. Esc: as it was."""
         if not self._need_pro("edit"):
             return
         fi = self._require_pdf(g)
         if fi is None:
             return
-        ln, page = self._et_line_at(g, px, py)
-        if not ln:
+        P, page = self._et_para_at(g, px, py)
+        if not P:
             try:
                 if page is not None and is_scanned_page(page):
                     return self._et_scan_at(g, px, py)          # 1.0: a scan - corrected on the paper's colour
@@ -52510,11 +52904,13 @@ class App:
                 _log(f"scan fix: {ex}")
             self.set_status("No text there - click a line of the document's own text.")
             return
-        spans = [s for s in ln["spans"] if s.get("text", "").strip()]
-        old = "".join(s["text"] for s in ln["spans"]).strip()
-        s0 = spans[0]
-        r = self.fitz.Rect(ln["bbox"]) * page.rotation_matrix
+        s0 = P["s0"]
+        old = P["text"]
+        ln = {"bbox": P["bbox"], "spans": P["spans"], "dir": (1, 0)}
+        r = self.fitz.Rect(P["bbox"]) * page.rotation_matrix
         x0, y0, x1, y1 = self._to_canvas(g, (r.x0, r.y0, r.x1, r.y1))
+        L0 = min(P["left"], P["x"])
+        lx0, _ly, lx1, _ly2 = self._to_canvas(g, (L0, r.y0, P["right"], r.y1))
         c = self.canvas
         c.delete("et_hover")
         col = s0.get("color", 0)
@@ -52525,27 +52921,53 @@ class App:
             "normal"
         size0 = float(s0.get("size", 11))
         ital0 = bool(int(s0.get("flags", 0)) & 2) or bool(re.search(r"italic|oblique", s0.get("font", ""), re.I))
-        # 4.2: the original font, size and colour first - a small bar below lets you change them
         sty = {"family": None, "size": size0, "rgb": hexc, "bold": None, "italic": None}
-        var = tk.StringVar(value=old)
-        en = tk.Entry(c, textvariable=var, fg=hexc, bg="#FFFFFF", relief="flat", bd=0,
-                      highlightthickness=2, highlightcolor=self.accent, highlightbackground=self.accent,
-                      insertbackground=hexc)
+        en = tk.Text(c, fg=hexc, bg="#FFFFFF", relief="flat", bd=0, wrap="word", undo=True, padx=1, pady=0,
+                     highlightthickness=1, highlightcolor=self.accent, highlightbackground=self.accent,
+                     insertbackground=self.accent, insertwidth=2)
+        en.insert("1.0", old)
+        width_px = max(60, (lx1 - lx0) + 6)
+        wid = c.create_window(lx0 - 2, y0 - 2, window=en, anchor="nw", width=width_px, height=max(18, (y1 - y0) + 6),
+                              tags="et_edit")
+        indent = max(0, (P["x"] - L0) * self.zoom)
 
         def look():
             b_ = sty["bold"] if sty["bold"] is not None else bold == "bold"
             i_ = sty["italic"] if sty["italic"] is not None else ital0
-            en.configure(font=(sty["family"] or fam, -max(7, int(round(sty["size"] * self.zoom))),
-                               ("bold " if b_ else "") + ("italic" if i_ else "") or "normal"),
-                         fg=sty["rgb"], insertbackground=sty["rgb"])
+            fnt = (sty["family"] or fam, -max(7, int(round(sty["size"] * self.zoom))),
+                   ("bold " if b_ else "") + ("italic" if i_ else "") or "normal")
+            en.configure(font=fnt, fg=sty["rgb"])
+            try:
+                ls_ = tkfont.Font(font=fnt).metrics("linespace")
+            except Exception:
+                ls_ = int(sty["size"] * self.zoom * 1.2)
+            lead_px = P["lead"] * (sty["size"] / size0) * self.zoom
+            en.configure(spacing2=max(0, int(round(lead_px - ls_))), spacing3=max(0, int(round(lead_px - ls_))))
+            en.tag_configure("p", lmargin1=int(indent), lmargin2=0)
+            en.tag_add("p", "1.0", "end")
+            fit()
+
+        def fit(_e=None):
+            try:
+                en.tag_add("p", "1.0", "end")
+                n = int(en.count("1.0", "end", "displaylines")[0]) if en.count("1.0", "end", "displaylines") else 1
+                lead_px = P["lead"] * (sty["size"] / size0) * self.zoom
+                c.itemconfigure(wid, height=max(18, int(n * lead_px + 6)))
+            except Exception:
+                pass
         look()
-        wid = c.create_window(x0 - 3, y0 - 3, window=en, anchor="nw", width=max(80, (x1 - x0) + 40),
-                              height=(y1 - y0) + 8, tags="et_edit")
         en.focus_set()
-        en.icursor("end")
-        en.select_range(0, "end")
-        self.set_status("Type the new text - same font, size and colour, or change them in the small bar.  Enter: "
-                        "change it in the document.  Shift+Enter: as a mark you can take off later.  Esc: leave it.")
+        # 1.0: the cursor where you clicked (the nearest letter), not the whole paragraph chosen
+        try:
+            en.update_idletasks()
+            cx, cy_ = self._to_canvas(g, (px, py, px, py))[:2]
+            en.mark_set("insert", f"@{int(cx - (lx0 - 2))},{int(cy_ - (y0 - 2))}")
+        except Exception:
+            en.mark_set("insert", "end")
+        en.bind("<KeyRelease>", fit)
+        en.bind("<<Paste>>", lambda e: self.root.after(10, fit))
+        self.set_status("Type the new words - the whole paragraph, the same font, size and colour.  Click anywhere "
+                        "else to keep it (Enter: a new line).  Esc: leave it as it was.")
         T = self.T
         bar = tk.Frame(c, bg=T["pill"], padx=6, pady=3, highlightthickness=1, highlightbackground=T["border"])
         orig_name = (s0.get("font", "") or "").split("+", 1)[-1] or "original"
@@ -52611,9 +53033,9 @@ class App:
             lb_.bind("<Button-1>", tog)
             if (key_ == "bold" and bold == "bold") or (key_ == "italic" and ital0):
                 lb_.configure(bg=mix(T["chip"], self.accent, 0.35))
-        tk.Label(bar, text="  Enter: change it · Shift+Enter: as a mark · Esc", font=self.F(8), bg=T["pill"],
+        tk.Label(bar, text="  Click outside to keep · Esc to undo", font=self.F(8), bg=T["pill"],
                  fg=T["muted"]).pack(side="left")
-        tid = c.create_window(x0 - 3, y1 + 8, window=bar, anchor="nw", tags="et_edit")
+        tid = c.create_window(lx0 - 3, max(0, y0 - 34), window=bar, anchor="nw", tags="et_edit")
         done = {"v": False}
 
         def inside(w_):
@@ -52631,7 +53053,9 @@ class App:
             if done["v"]:
                 return
             done["v"] = True
-            new = var.get()
+            if self.__dict__.get("_et_close") is not None:
+                self._et_close = None
+            new = re.sub(r"\n+$", "", en.get("1.0", "end-1c"))
             try:
                 c.delete(wid)
                 c.delete(tid)
@@ -52640,12 +53064,13 @@ class App:
             except Exception:
                 pass
             self.canvas.focus_set()
-            if apply and new.strip() and (new.strip() != old or changed_style()):
+            # 1.0: every change counts - a space, a letter taken out, all of it taken out (the words go)
+            if apply and (new != old or changed_style()):
                 style = dict(sty, rgb=hex_to_rgb01(sty["rgb"]))
-                if as_mark:
+                if as_mark and new.strip() and len(P["rows"]) == 1:
                     self._et_mark(g, ln, s0, new, old, style)
                 else:
-                    self._et_apply(g, ln, s0, new, style)
+                    self._et_apply_para(g, P, new, style)
 
         def focus_out(_e=None):
             def chk():
@@ -52657,12 +53082,108 @@ class App:
                     return                          # a menu of the bar is open, or the bar was clicked
                 close(True)                         # 1.0: leaving the box keeps the change (no Enter needed)
             self.root.after(200, chk)
-        en.bind("<Return>", lambda e: (close(True), "break")[1])
-        en.bind("<Shift-Return>", lambda e: (close(True, True), "break")[1])
-        en.bind("<KP_Enter>", lambda e: (close(True), "break")[1])
+        en.bind("<Control-Return>", lambda e: (close(True), "break")[1])
+        en.bind("<Shift-Return>", lambda e: (close(True, True), "break")[1] if len(P["rows"]) == 1 else None)
         en.bind("<Escape>", lambda e: (close(False), "break")[1])
         en.bind("<FocusOut>", focus_out)
         self._et_close = lambda: close(True)
+
+    def _et_apply_para(self, g, P, new, style=None):
+        """1.0: the paragraph again, with your words - the old lines go, the new words are laid out in the same box:
+        the same font (when it has every letter), size, colour and line spacing, wrapped at the same width."""
+        style = style or {}
+        s0 = P["s0"]
+        fi = self.book.pages[g][0]
+        self._begin_edit(fi)
+        self.__dict__.setdefault("_full_next", set()).add(self.book.files[fi]["path"])   # the old words really go
+        self.__dict__.pop("_et_rows_cache", None)
+        page = self.book.page(g)
+        fz = self.fitz
+        try:
+            flat = new.replace("\n", " ")
+            fname, ffile, fbuf = pdf_font_for(page.parent, page, s0, text=flat or "a", bold=style.get("bold"),
+                                              italic=style.get("italic"), family=style.get("family"))
+            try:
+                if fbuf:
+                    F = fz.Font(fontbuffer=fbuf)
+                elif ffile:
+                    F = fz.Font(fontfile=ffile)
+                else:
+                    b14 = fname[3:] if fname.startswith("BLu") else fname
+                    F = fz.Font(b14 if b14.lower() in _B14 else "helv")
+            except Exception:
+                F = fz.Font("helv")
+            for r_ in P["rows"]:
+                r = fz.Rect(r_["bbox"])
+                h = r.height
+                cut = fz.Rect(r.x0 - 0.5, r.y0 + h * 0.18, r.x1 + 0.5, r.y1 - h * 0.18)
+                try:
+                    page.add_redact_annot(cut, fill=False)
+                except Exception:
+                    page.add_redact_annot(cut)
+            try:
+                page.apply_redactions(images=0, graphics=0, text=0)       # only the letters - pictures stay
+            except TypeError:
+                page.apply_redactions(images=0)
+            for r_ in P["rows"]:                                          # letters a redaction left: covered in white
+                try:
+                    r = fz.Rect(r_["bbox"])
+                    if page.get_text("text", clip=fz.Rect(r.x0, r.y0 + r.height * 0.18, r.x1, r.y1 - r.height * 0.18)).strip():
+                        page.draw_rect(fz.Rect(r.x0 - 0.5, r.y0, r.x1 + 0.5, r.y1), color=None, fill=(1, 1, 1), overlay=True)
+                except Exception:
+                    pass
+            if new.strip():
+                if fbuf:
+                    page.insert_font(fontname=fname, fontbuffer=fbuf)
+                    ffile = None
+                col = int(s0.get("color", 0))
+                rgb = (((col >> 16) & 255) / 255.0, ((col >> 8) & 255) / 255.0, (col & 255) / 255.0)
+                if style.get("rgb") is not None:
+                    rgb = tuple(style["rgb"])
+                size0 = float(s0.get("size", 11))
+                size = float(style.get("size") or size0)
+                lead = P["lead"] * size / size0
+                width, first = max(20.0, P["right"] - P["left"]), max(20.0, P["right"] - P["x"])
+
+                def tw(t_):
+                    try:
+                        return F.text_length(t_, fontsize=size)
+                    except Exception:
+                        return len(t_) * size * 0.5
+                lines = []
+                for hard in new.split("\n"):
+                    cur = None
+                    for w_ in hard.split(" "):
+                        t_ = w_ if cur is None else cur + " " + w_
+                        if cur is not None and cur.strip() and tw(t_) > (width if lines else first):
+                            lines.append(cur)
+                            cur = w_
+                        else:
+                            cur = t_
+                    lines.append(cur or "")
+                for i_, t_ in enumerate(lines):
+                    if not t_:
+                        continue
+                    kw = dict(fontsize=size, fontname=fname, color=rgb)
+                    if ffile:
+                        kw["fontfile"] = ffile
+                    pt_ = fz.Point(P["x"] if i_ == 0 else P["left"], P["base"] + lead * i_)
+                    try:
+                        page.insert_text(pt_, t_, **kw)
+                    except Exception:
+                        kw.pop("fontfile", None)
+                        kw["fontname"] = full_font(page, "helv", t_)
+                        page.insert_text(pt_, t_, **kw)
+        except Exception as ex:
+            if self.undo_stack:
+                self.undo_stack.pop()
+            self.book.reopen(fi)
+            messagebox.showerror(APP_NAME, f"Could not change the text:\n{ex}")
+            return
+        self.words_cache.pop(g, None)
+        self._commit_edit(fi, g)
+        self.set_status("Text changed in the document.  Ctrl+Z undoes it." if new.strip() else
+                        "Words taken out of the document.  Ctrl+Z brings them back.")
 
     def _et_meta(self, s0, new, old, style=None):
         style = style or {}

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Thank you - BindLens Pro</title>
+<link rel="icon" href="/app/icon.png">
+<style>
+@font-face{font-family:"Bricolage Grotesque";src:url(/app/fonts/bricolage-grotesque-latin-wght-normal.woff2) format("woff2");font-weight:200 800}
+@font-face{font-family:"Atkinson Hyperlegible";src:url(/app/fonts/atkinson-hyperlegible-latin-400-normal.woff2) format("woff2");font-weight:400}
+@font-face{font-family:"Atkinson Hyperlegible";src:url(/app/fonts/atkinson-hyperlegible-latin-700-normal.woff2) format("woff2");font-weight:700}
+:root{--ink:#1E1C2B;--muted:#6E6A82;--bg:#F6F4FB;--panel:#fff;--accent:#6C5CFF;--line:#E4E0F0}
+@media (prefers-color-scheme:dark){:root{--ink:#ECEAF6;--muted:#A9A5BE;--bg:#14121D;--panel:#1D1A2A;--accent:#9C8FFF;--line:#2E2A40}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Atkinson Hyperlegible",system-ui,sans-serif}
+.frame{height:6px;background:linear-gradient(90deg,#7C5CFF,#FF3D9A,#F0562A,#F2C85A,#3E7BFF)}
+main{max-width:760px;margin:0 auto;padding:28px 16px 60px}
+header{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+header img{width:36px;height:36px} header a{color:inherit;text-decoration:none;font:700 20px "Bricolage Grotesque",sans-serif}
+h1{font:800 34px/1.15 "Bricolage Grotesque",sans-serif;margin:8px 0 6px}
+h2{font:700 22px "Bricolage Grotesque",sans-serif;margin:30px 0 8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px 24px}
+.muted{color:var(--muted)} a{color:var(--accent)} li{margin:4px 0}
+.key{font:700 20px/1.3 ui-monospace,Consolas,monospace;letter-spacing:.02em;padding:14px 16px;border-radius:14px;border:1.5px dashed var(--accent);background:color-mix(in srgb,var(--accent) 7%,transparent);overflow-wrap:anywhere;margin:10px 0}
+.btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:11px 20px;background:var(--accent);color:#fff;font:700 16px "Atkinson Hyperlegible",sans-serif;cursor:pointer;text-decoration:none}
+.btn.ghost{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.ok{color:#2F9E6B;font-weight:700}
+</style>
+</head>
+<body>
+<div class="frame"></div>
+<main>
+<header><img src="/app/icon.png" alt=""><a href="/app/">BindLens</a></header>
+<h1 id="t">Thank you!</h1>
+<p class="muted" id="s">Your payment is done. BindLens Pro is yours.</p>
+<div class="card" id="c">
+<div id="withkey" hidden>
+<p id="k1">Your licence key:</p>
+<div class="key" id="key"></div>
+<div class="row"><button class="btn" id="copy">Copy the key</button><span id="copied" class="ok" hidden>Copied</span></div>
+<h2 id="w1">BindLens for Windows</h2>
+<p id="w2">Go back to BindLens: with the key copied, BindLens Pro turns on by itself. (Or open <b>My licence</b> and paste it.)</p>
+<h2 id="b1">BindLens Web</h2>
+<p id="b2">On the web it turns on by itself when you sign in with the email you paid with.</p>
+<p><a class="btn ghost" id="web" href="/app/">Open BindLens Web</a></p>
+</div>
+<div id="nokey" hidden><p id="n1">Your licence key is in the email from Dodo Payments. In BindLens Web, BindLens Pro turns on by itself when you sign in with the email you paid with.</p>
+<p><a class="btn" href="/app/" id="web2">Open BindLens Web</a></p></div>
+</div>
+<p class="muted" style="margin-top:30px"><a href="/app/refund.html" id="rf">Refunds and cancelling</a> · <a href="mailto:support@bindlens.com">support@bindlens.com</a></p>
+</main>
+<script>
+(function(){
+var q=new URLSearchParams(location.search),key=(q.get("license_key")||"").split(",")[0].trim(),st=q.get("status")||"";
+try{history.replaceState(null,"",location.pathname)}catch(e){}
+var es=/^es/i.test(navigator.language||"");
+var T=es?{t:"¡Gracias!",s:"El pago está hecho. BindLens Pro ya es tuyo.",k1:"Tu clave de licencia:",copy:"Copiar la clave",copied:"Copiada",w1:"BindLens para Windows",
+w2:"Vuelve a BindLens: con la clave copiada, BindLens Pro se activa solo. (O abre <b>Mi licencia</b> y pégala.)",b1:"BindLens Web",b2:"En la web se activa solo al iniciar sesión con el email con el que pagaste.",
+web:"Abrir BindLens Web",web2:"Abrir BindLens Web",n1:"Tu clave de licencia está en el email de Dodo Payments. En BindLens Web, BindLens Pro se activa solo al iniciar sesión con el email con el que pagaste.",
+rf:"Reembolsos y cancelación",bad:"El pago no se completó y no se ha cobrado nada. Puedes intentarlo de nuevo desde BindLens."}:
+{bad:"The payment did not go through and nothing was charged. You can try again from BindLens."};
+if(es){document.documentElement.lang="es";for(var id in T){var el=document.getElementById(id);if(el)el.innerHTML=T[id]}document.getElementById("rf").href="/app/refund.es.html"}
+if(st&&!/succeed|paid|active|complete/i.test(st)){document.getElementById("t").textContent=es?"Pago no completado":"Payment not completed";document.getElementById("s").textContent=T.bad;document.getElementById("c").hidden=true;return}
+if(!key){document.getElementById("nokey").hidden=false;return}
+document.getElementById("withkey").hidden=false;document.getElementById("key").textContent=key;
+var done=function(){document.getElementById("copied").hidden=false};
+var copy=function(){try{navigator.clipboard.writeText(key).then(done,function(){})}catch(e){}};
+document.getElementById("copy").onclick=copy;copy();
+document.getElementById("web").href="/app/?bought=1&license_key="+encodeURIComponent(key);
+})();
+</script>
+</body>
+</html>
