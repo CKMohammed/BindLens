@@ -3416,7 +3416,7 @@ SUPPORTED |= TEXT_LIKE | CONVERTED | set(OOXML_ALIAS) | OUTSIDE
 # still open your books, read them and see your marks. AZBook Reader is always free. Until the shop opens (PRO_LIVE)
 # nothing changes. The licence is checked with Dodo Payments itself (only the key and a name for this computer).
 # ---------------------------------------------------------------------------
-PRO_LIVE = False
+PRO_LIVE = True
 PRO_TRIAL_DAYS = 7
 PRO_API = "https://live.dodopayments.com/licenses/"
 PRO_GIFT_KEY = "XlQdf3mV59YNOTW6h1O1ecwjjgtU-mmHQqZ2I4JGM1E"                       # the public key of the gift codes (the private one stays with its owner)

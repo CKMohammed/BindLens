@@ -46,7 +46,7 @@ const email = () => ((store.value && store.value.user && store.value.user.email)
 
 // until the shop is open nobody is stopped, and the 7 days have not started
 // 1.0: the live links are in; the shop opens for everyone when Dodo has verified the account (LIVE = true)
-export const LIVE = false;
+export const LIVE = true;
 export const SHOP_OPEN = SHOP_TEST || (LIVE && PLANS.some(p => p.buyMonth || p.buyYear));
 
 export function trialLeft() {
