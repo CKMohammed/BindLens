@@ -12,6 +12,7 @@ BindLens is for people and organisations that handle many documents: accounting 
 - Search the text of every document in a folder at once, scans included, and open each result at its page.
 - Reports: pull deadlines, contacts, invoice totals and tables out of the documents, ready for Excel or PDF.
 - Privacy: files stay in the user's own Google Drive, OneDrive or computer. No copies on BindLens servers.
+- Bindex, the AI assistant (web app): ask in plain words (English or Spanish). It answers from the documents with the document and page of each fact, makes reports from a description ("contracts that end this year", "everyone with their phone"), summarises the open document and finds names or words. It runs on the user's own computer: with Chrome's built-in AI (Gemini Nano) on capable desktops, or an optional private model downloaded once (about 1.2 GB); without either it still searches, answers with the exact sentences and makes every report. Recent questions stay in the browser and can be deleted one by one. Included in Pro and Institutions and in the free trial.
 
 ## Pricing (VAT included)
 
@@ -23,6 +24,8 @@ BindLens is for people and organisations that handle many documents: accounting 
 - AZBook Reader for Windows: free.
 
 ## Pages
+
+- Bindex, the AI assistant: https://bindlens.com/#bindex (Spanish: https://bindlens.com/es/#bindex)
 
 - [Home](https://bindlens.com/): overview, plans and example library
 - [Example library (no sign-in)](https://bindlens.com/app/?demo=1)

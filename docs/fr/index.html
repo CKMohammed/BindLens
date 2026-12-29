@@ -198,12 +198,25 @@ footer .langs{display:block;width:100%;margin-top:10px;font-size:12px;color:var(
 .ch{padding:88px 0}.shot{margin-top:44px}.dark{padding:90px 20px}.stats{gap:28px}
 .inst{min-height:0;padding:90px 20px}.big{padding:0 16px 72px}.pv{padding:40px 20px}.tablet{padding:8px;border-radius:20px}.tablet::after{inset:8px;border-radius:13px}.scr{border-radius:13px}.dl{padding:90px 20px}
 }
+/* Bindex */
+.bx{background:radial-gradient(900px 420px at 50% 0%,rgba(255,133,194,.16),transparent 70%),radial-gradient(700px 380px at 85% 90%,rgba(255,200,61,.14),transparent 70%),var(--paper)}
+.bx .bxm{width:118px;height:auto;margin:0 auto 18px;display:block;filter:drop-shadow(0 18px 24px rgba(23,21,31,.18));animation:bxfloat 5s ease-in-out infinite}
+@keyframes bxfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.bxsteps{list-style:none;margin:56px auto 0;padding:0 24px;max-width:1000px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px;text-align:left}
+.bxsteps li{background:rgba(255,255,255,.6);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:20px;padding:20px 22px}
+.bxsteps b{display:block;font-size:17px;letter-spacing:-.01em;margin-bottom:6px}
+.bxsteps span{color:var(--muted);font-size:15px;line-height:1.45}
+.bx .stats{color:var(--muted)}.bx .stats b{color:var(--ink)}
+.bxfine{margin:40px auto 0;padding:0 24px;max-width:720px;font-size:13.5px;line-height:1.55;color:var(--muted)}
+.bx .cta{margin-top:26px}
+@media (max-width:760px){.bxsteps{grid-template-columns:1fr;padding:0 16px}.bx .bxm{width:92px}}
+@media (prefers-reduced-motion:reduce){.bx .bxm{animation:none}}
 </style>
 </head>
 <body>
 <nav aria-label="BindLens"><div class="wrap">
 <a class="brand" href="#"><img src="../img/icon.png" alt=""><b>Bind<span>Lens</span></b></a>
-<div class="links"><a href="#read">Lire</a><a href="#mark">Annoter</a><a href="#find">Trouver</a><a href="#private">Confidentialité</a><span class="pp"><a href="#pricing">Tarifs</a><span class="pop" role="group" aria-label="Tarifs"><a class="c" href="#pricing"><b>Gratuit</b><span class="a">0 €</span><small>AZBook Reader. Lire et voir les annotations.</small></a><a class="c hi" href="#pricing"><b>Pro</b><span class="a">7 €<small>/mois</small></span><small>ou 70 €/an. Ordinateur et téléphone.</small></a><a class="c" href="#pricing"><b>Institutions</b><span class="a">30 €<small>/mois</small></span><small>10–50 appareils. Votre logo.</small></a><span class="ft"><a href="#pricing">Voir tous les détails ›</a><a class="go" href="/app/">Commencer gratuitement</a></span><span class="ftn">7 jours gratuits avec tout · annulez quand vous voulez</span></span></span><a href="#download">Télécharger</a></div>
+<div class="links"><a href="#read">Lire</a><a href="#mark">Annoter</a><a href="#find">Trouver</a><a href="#bindex">Bindex</a><a href="#private">Confidentialité</a><span class="pp"><a href="#pricing">Tarifs</a><span class="pop" role="group" aria-label="Tarifs"><a class="c" href="#pricing"><b>Gratuit</b><span class="a">0 €</span><small>AZBook Reader. Lire et voir les annotations.</small></a><a class="c hi" href="#pricing"><b>Pro</b><span class="a">7 €<small>/mois</small></span><small>ou 70 €/an. Ordinateur et téléphone.</small></a><a class="c" href="#pricing"><b>Institutions</b><span class="a">30 €<small>/mois</small></span><small>10–50 appareils. Votre logo.</small></a><span class="ft"><a href="#pricing">Voir tous les détails ›</a><a class="go" href="/app/">Commencer gratuitement</a></span><span class="ftn">7 jours gratuits avec tout · annulez quand vous voulez</span></span></span><a href="#download">Télécharger</a></div>
 <a class="lang" href="/" onclick="try{localStorage.setItem('bl_lang','en')}catch(e){}">English</a>
 <a class="pill" href="/app/?start=google">Commencer</a>
 </div></nav>
@@ -236,6 +249,14 @@ footer .langs{display:block;width:100%;margin-top:10px;font-size:12px;color:var(
 <section class="dark" id="find"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM20 20l-4.2-4.2"/></svg></span><p class="k">Rapports</p><h2>Trouvez tout.</h2><p class="l">Tapez un nom. La ligne entière apparaît, telle quelle. Dans tout le dossier.</p>
 <div class="shot rise"><img src="../img/s-find.webp" alt="Un rapport avec les lignes d'un tableau, telles quelles" loading="lazy" width="1520" height="700"></div>
 <div class="stats"><span><b>Lignes</b>telles quelles</span><span><b>Noms</b>même avec une lettre de travers</span><span><b>E-mails</b>et téléphones</span><span><b>Numérisations</b>aussi</span></div>
+</section>
+
+<section class="ch bx" id="bindex"><img class="bxm" src="../img/bindex.svg" alt="Bindex" width="118" height="102"><p class="k">Nouveau · Assistant IA</p><h2>Voici Bindex.<br>Demandez. Il répond, avec la page.</h2><p class="l">L’assistant de BindLens. Écrivez comme vous parlez : il trouve la réponse, fait le rapport ou résume le document — et vous montre la page d’où elle vient.</p>
+<div class="shot rise"><img src="../img/s-bindex.webp" alt="Bindex répond à une question avec le document et la page, à côté d’un rapport d’échéances" loading="lazy" width="1520" height="957"></div>
+<ol class="bxsteps"><li><b>1. Demandez</b><span>« Les contrats qui finissent cette année. » « Tout le monde avec son téléphone. » « Que dit le bail sur les animaux ? »</span></li><li><b>2. Bindex lit</b><span>Chaque page de vos livres, ici sur votre ordinateur. Rien n’est envoyé.</span></li><li><b>3. C’est prêt</b><span>La réponse avec son document et sa page, ou le rapport complet — en PDF ou Excel.</span></li></ol>
+<div class="stats"><span><b>Réponses</b>avec la page</span><span><b>Rapports</b>avec vos mots</span><span><b>Résumés</b>de tout document</span><span><b>Privé</b>sur votre appareil</span></div>
+<p class="bxfine">Avec Chrome sur un ordinateur, Bindex rédige ses réponses avec l’IA intégrée à Chrome. Ailleurs, il trouve toujours, répond avec les phrases exactes et fait tous les rapports — ou vous pouvez ajouter une IA privée (environ 1,2 Go, une seule fois). Vos questions récentes restent dans votre navigateur et chacune peut être effacée. Inclus dans Pro et Institutions, et pendant les 7 jours gratuits.</p>
+<div class="cta"><a class="pill" href="/app/?demo">Essayer avec des documents d’exemple</a><a class="pill ghost" href="/app/?start=google">Commencer gratuitement</a></div>
 </section>
 
 <section class="inst"><div class="wrap">

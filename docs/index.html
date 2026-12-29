@@ -206,12 +206,25 @@ footer .langs{display:block;width:100%;margin-top:10px;font-size:12px;color:var(
 .ch{padding:88px 0}.shot{margin-top:44px}.dark{padding:90px 20px}.stats{gap:28px}
 .inst{min-height:0;padding:90px 20px}.big{padding:0 16px 72px}.pv{padding:40px 20px}.tablet{padding:8px;border-radius:20px}.tablet::after{inset:8px;border-radius:13px}.scr{border-radius:13px}.dl{padding:90px 20px}
 }
+/* Bindex */
+.bx{background:radial-gradient(900px 420px at 50% 0%,rgba(255,133,194,.16),transparent 70%),radial-gradient(700px 380px at 85% 90%,rgba(255,200,61,.14),transparent 70%),var(--paper)}
+.bx .bxm{width:118px;height:auto;margin:0 auto 18px;display:block;filter:drop-shadow(0 18px 24px rgba(23,21,31,.18));animation:bxfloat 5s ease-in-out infinite}
+@keyframes bxfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.bxsteps{list-style:none;margin:56px auto 0;padding:0 24px;max-width:1000px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px;text-align:left}
+.bxsteps li{background:rgba(255,255,255,.6);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:20px;padding:20px 22px}
+.bxsteps b{display:block;font-size:17px;letter-spacing:-.01em;margin-bottom:6px}
+.bxsteps span{color:var(--muted);font-size:15px;line-height:1.45}
+.bx .stats{color:var(--muted)}.bx .stats b{color:var(--ink)}
+.bxfine{margin:40px auto 0;padding:0 24px;max-width:720px;font-size:13.5px;line-height:1.55;color:var(--muted)}
+.bx .cta{margin-top:26px}
+@media (max-width:760px){.bxsteps{grid-template-columns:1fr;padding:0 16px}.bx .bxm{width:92px}}
+@media (prefers-reduced-motion:reduce){.bx .bxm{animation:none}}
 </style>
 </head>
 <body>
 <nav aria-label="BindLens"><div class="wrap">
 <a class="brand" href="#"><img src="img/icon.png" alt=""><b>Bind<span>Lens</span></b></a>
-<div class="links"><a href="#read">Read</a><a href="#mark">Mark</a><a href="#find">Find</a><a href="#private">Privacy</a><span class="pp"><a href="#pricing">Prices</a><span class="pop" role="group" aria-label="Prices"><a class="c" href="#pricing"><b>Free</b><span class="a">€0</span><small>AZBook Reader. Read and see marks.</small></a><a class="c hi" href="#pricing"><b>Pro</b><span class="a">€7<small>/month</small></span><small>or €70/year. Computer and phone.</small></a><a class="c" href="#pricing"><b>Institutions</b><span class="a">€30<small>/month</small></span><small>10–50 devices. Your logo.</small></a><span class="ft"><a href="#pricing">See all the details ›</a><a class="go" href="/app/">Start free</a></span><span class="ftn">7 days free with everything · cancel any time</span></span></span><a href="#download">Download</a></div>
+<div class="links"><a href="#read">Read</a><a href="#mark">Mark</a><a href="#find">Find</a><a href="#bindex">Bindex</a><a href="#private">Privacy</a><span class="pp"><a href="#pricing">Prices</a><span class="pop" role="group" aria-label="Prices"><a class="c" href="#pricing"><b>Free</b><span class="a">€0</span><small>AZBook Reader. Read and see marks.</small></a><a class="c hi" href="#pricing"><b>Pro</b><span class="a">€7<small>/month</small></span><small>or €70/year. Computer and phone.</small></a><a class="c" href="#pricing"><b>Institutions</b><span class="a">€30<small>/month</small></span><small>10–50 devices. Your logo.</small></a><span class="ft"><a href="#pricing">See all the details ›</a><a class="go" href="/app/">Start free</a></span><span class="ftn">7 days free with everything · cancel any time</span></span></span><a href="#download">Download</a></div>
 <a class="lang" href="/es/" onclick="try{localStorage.setItem('bl_lang','es')}catch(e){}">Español</a>
 <a class="pill" href="/app/?start=google">Start</a>
 </div></nav>
@@ -244,6 +257,14 @@ footer .langs{display:block;width:100%;margin-top:10px;font-size:12px;color:var(
 <section class="dark" id="find"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM20 20l-4.2-4.2"/></svg></span><p class="k">Reports</p><h2>Find anything.</h2><p class="l">Type a name. Out comes the whole row, exactly as it is. Across the whole folder.</p>
 <div class="shot rise"><img src="img/s-find.webp" alt="A report with the rows of a table, as they are" loading="lazy" width="1520" height="700"></div>
 <div class="stats"><span><b>Rows</b>as they are</span><span><b>Names</b>even one letter off</span><span><b>Emails</b>and phones</span><span><b>Scans</b>too</span></div>
+</section>
+
+<section class="ch bx" id="bindex"><img class="bxm" src="img/bindex.svg" alt="Bindex" width="118" height="102"><p class="k">New · AI assistant</p><h2>Meet Bindex.<br>Ask. It answers, with the page.</h2><p class="l">The assistant inside BindLens. Write as you speak: it finds the answer, makes the report or sums up the document — and shows you the page it comes from.</p>
+<div class="shot rise"><img src="img/s-bindex.webp" alt="Bindex answering a question with the document and page, next to a report of deadlines" loading="lazy" width="1520" height="957"></div>
+<ol class="bxsteps"><li><b>1. Ask</b><span>“Contracts that end this year.” “Everyone with their phone.” “What does the lease say about pets?”</span></li><li><b>2. Bindex reads</b><span>Every page of your books, here on your computer. Nothing is uploaded.</span></li><li><b>3. You get it</b><span>The answer with its document and page, or the whole report — ready as PDF or Excel.</span></li></ol>
+<div class="stats"><span><b>Answers</b>with the page</span><span><b>Reports</b>in your words</span><span><b>Summaries</b>of any document</span><span><b>Private</b>runs on your device</span></div>
+<p class="bxfine">With Chrome on a computer, Bindex writes its answers with the AI built into Chrome. Everywhere else it still finds, answers with the exact sentences and makes every report — or you can add a private AI (about 1.2 GB, once). Your recent questions stay in your browser, and each one can be deleted. Included in Pro and Institutions, and in the 7 free days.</p>
+<div class="cta"><a class="pill" href="/app/?demo">Try it with example documents</a><a class="pill ghost" href="/app/?start=google">Start free</a></div>
 </section>
 
 <section class="inst"><div class="wrap">
