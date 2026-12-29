@@ -9,9 +9,9 @@ import { confirm, openMenu } from "./dialogs.jsx";
 import { goToWord } from "./Find.jsx";
 import { Icon } from "./icons.jsx";
 import { mascotSvg, movingSvg, MASCOT_CSS } from "../bindex/mascot.js";
-import { brain, detect, prepare } from "../bindex/ai.js";
+import { brain, detect, prepare, allowCloud } from "../bindex/ai.js";
 import { recent, remember, forget, forgetAll } from "../bindex/recent.js";
-import { placeOf, ensure } from "../bindex/library.js";
+import { placeOf, warmUp } from "../bindex/library.js";
 import { countOf } from "../reports/out.js";
 import { REPORTS } from "../reports/run.js";
 import { _t, loc } from "../i18n.js";
@@ -89,9 +89,8 @@ export async function send(text, { wantReport = false } = {}) {
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; const x = pending; pending = null; if (x) update(id, x); });
   };
   // what was said just before (for a follow-up): the last question and the start of its answer
-  const before = chat.value.slice(0, -2);
-  const lastQ = [...before].reverse().find(m => m.role === "me"), lastA = [...before].reverse().find(m => m.role === "bx" && m.text);
-  const history = lastQ && lastA ? `Q: ${lastQ.text.slice(0, 200)} A: ${String(lastA.text).replace(/\s+/g, " ").slice(0, 300)}` : "";
+  const before = chat.value.slice(0, -2).filter(m => m.text && !m.busy).slice(-6);
+  const history = before.map(m => (m.role === "me" ? "Q: " + m.text.slice(0, 300) : "A: " + String(m.text).replace(/\s+/g, " ").slice(0, 500))).join("\n");
   try {
     const { act } = await import("../bindex/act.js");
     await act(text, { scope: scopeSel.value, prev: lastPlan, signal: ctl.signal, up, wantReport, history });
@@ -183,7 +182,7 @@ function ReportCard({ m }) {
       {m.figures && m.figures.length > 0 && (
         <div class="bxfig">{m.figures.slice(0, 3).map((f, i) => <span key={i} class={"bxf " + (f.st || "")}><b>{f.v}</b><small>{f.l}</small></span>)}</div>
       )}
-      {m.text && <Rich text={m.text} />}
+      {m.text && <Rich text={m.text} hits={m.hits} />}
       {(m.notes || []).map((t, i) => <p key={i} class="bxnote">{t}</p>)}
       {rows.length > 0 && <ul class="bxrows">{rows.map((r, i) => <li key={i}><button onClick={() => go(r.go)} title={(r.cells || []).join(" · ")}>{rowText(r, rep)}</button></li>)}</ul>}
       {rep.tables && <ul class="bxrows">{rep.tables.slice(0, 4).map((t, i) => <li key={i}><button onClick={() => go(t.go)}>{(t.name || t.title || _t("Table")) + " · " + _t("{0} rows", t.rows.length)}</button></li>)}</ul>}
@@ -261,7 +260,19 @@ function BrainLine() {
   const pct = Math.round((b.progress || 0) * 100);
   if (b.state === "downloading") return <div class="bxbrain"><span>{_t("Downloading the AI to this computer: {0}%", pct)}</span><span class="bxbar"><i style={{ width: pct + "%" }} /></span></div>;
   if (b.state === "loading" || b.state === "checking") return <div class="bxbrain muted">{_t("Getting the AI ready...")}</div>;
+  if (b.state === "ready" && b.kind === "cloud") return <div class="bxbrain on"><Icon n="sparkle" size={13} />{_t("Claude on, in the cloud: only your question and the passages it needs are sent.")}</div>;
   if (b.state === "ready") return <div class="bxbrain on"><Icon n="sparkle" size={13} />{_t("AI on: it runs on this computer")}</div>;
+  if (b.state === "cloud-offer") return (
+    <div class="bxbrain"><span>{_t("Basic mode. Bindex understands much more with Claude in the cloud.")}</span>
+      <button class="bxlink" onClick={async () => {
+        const yes = await confirm(_t("Use Claude in the cloud?"), _t("This device has no AI of its own. Bindex can ask Claude (Anthropic) to understand your questions and answer like an assistant. Only your question and the passages of your documents it needs are sent, through BindLens's helper; BindLens keeps nothing, and Anthropic does not use them to train its models. You can turn it off in Settings."), { ok: _t("Use Claude") });
+        if (yes) allowCloud(true);
+      }}>{_t("Turn on Claude")}</button></div>
+  );
+  if (b.state === "cloud-failed") return (
+    <div class="bxbrain muted"><span>{_t("Claude in the cloud did not answer, so I work in basic mode.")}</span>
+      <button class="bxlink" onClick={() => detect()}>{_t("Try again")}</button></div>
+  );
   if (b.kind === "chrome" && (b.state === "downloadable" || b.state === "idle")) return (
     <div class="bxbrain"><span>{_t("This browser has an AI that runs on this computer.")}</span>
       <button class="bxlink" onClick={() => prepare({ click: true })}>{_t("Turn it on")}</button></div>
@@ -342,7 +353,7 @@ function BindexWindow() {
       const b = brain.value.state === "checking" ? await detect() : brain.value;
       if ((b.kind === "chrome" && b.state === "idle") || (b.kind === "webllm" && b.state === "idle")) prepare();
       // the index gets ready while you write: only what is already read, nothing is downloaded for it
-      try { ensure(placeOf(scopeSel.value).list, { cachedOnly: true }); } catch (e) {}
+      try { warmUp(placeOf(scopeSel.value).list); } catch (e) {}
     })();
   }, []);
   useEffect(() => { const el = body.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs]);
@@ -372,7 +383,7 @@ function BindexWindow() {
           {busy ? <button type="button" class="bxsend stop" title={_t("Stop")} aria-label={_t("Stop")} onClick={stop}><span class="bxsq" /></button>
             : <button type="submit" class="bxsend" disabled={!text.trim()} title={_t("Send")} aria-label={_t("Send")}><IcUp /></button>}
         </div>
-        <div class="bxfoot"><IcLock /><span>{_t("On this computer")}</span><span aria-hidden="true">·</span>
+        <div class="bxfoot"><IcLock /><span>{brain.value.kind === "cloud" && brain.value.state === "ready" ? _t("With Claude in the cloud") : _t("On this computer")}</span><span aria-hidden="true">·</span>
           <button type="button" class="bxscope" onClick={scopeMenu}>{scopeLabel()}<Icon n="down" size={12} /></button></div>
       </form>
     </div>

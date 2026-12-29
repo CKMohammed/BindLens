@@ -202,9 +202,12 @@ export async function makePlan(text, { prev = null, signal, wantReport = false }
   const follow = prev && !r.sure && (r.from || r.scope !== "auto") && fold(text).split(/\s+/).length <= 8 && !QUESTION.test(fold(text));
   if (follow) return finish({ ...prev, from: r.from || prev.from, to: r.to || prev.to, scope: r.scope !== "auto" ? r.scope : prev.scope, sure: true }, text);
   const b = brain.value;
-  if (r.sure || b.state !== "ready") return finish(r, text);
+  // a plain question goes straight to the answer: the AI planner is only for requests the rules could not place
+  const plainQuestion = r.action === "answer" && r.report === "none" && (QUESTION.test(fold(text)) || /\?\s*$/.test(text));
+  // with Claude in the cloud there is no planner: Claude itself understands the request (agent.js)
+  if (r.sure || plainQuestion || b.state !== "ready" || b.kind === "cloud") return finish(r, text);
   try {
-    const ai = await askJSON(plannerPrompt(text, prev), SCHEMA, { signal, timeout: 9000 });
+    const ai = await askJSON(plannerPrompt(text, prev), SCHEMA, { signal, timeout: 5000 });
     if (!ai || !ACTIONS.includes(ai.action)) return finish(r, text);
     const p = { ...r, ...ai, sure: true };
     if (wantReport && p.action !== "report") { p.action = "report"; if (p.report === "none") p.report = r.report !== "none" ? r.report : "mentions"; }

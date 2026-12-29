@@ -209,6 +209,14 @@ function idToken() {
   return null;
 }
 
+// who is asking, for Bindex in the cloud: the sign-in, or else the licence key
+export function helperProof() {
+  const t = idToken();
+  if (t) return t;
+  const L = settings.value.license;
+  return L && L.key && L.keyId ? { key: L.key, key_id: L.keyId } : null;
+}
+
 async function helper(path, body) {
   const r = await fetch(PRO_API + path, { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...body, test: SHOP_TEST || undefined }) });

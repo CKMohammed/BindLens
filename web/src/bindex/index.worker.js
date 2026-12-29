@@ -2,6 +2,7 @@
 // It lives in its own worker, so building it and searching it never stops the page.
 // Messages: {id, t: "add" | "drop" | "search" | "stats" | "has", ...} -> {id, ok, v}
 import { fold, terms, passagesOf, near } from "./text.js";
+import { valuesOfPage, test, figuresOf, fitsFilters } from "./numbers.js";
 
 const P = [];                 // passages: {k, f, b, fn, bn, p, t, n} (null when dropped)
 const post = new Map();       // term -> [pid, tf, pid, tf, ...]
@@ -9,6 +10,7 @@ const df = new Map();         // term -> passages that have it
 const byKey = new Map();      // file key -> [pid...]
 const keyOfFile = new Map();  // file id -> its key now (a changed file gets a new key: the old passages go)
 const nameOf = new Map();     // file id -> the words of its name (a question that names the document finds it first)
+const pagesOfKey = new Map(); // file key -> {f, b, fn, pages: [text]} (for questions about numbers: every value, exactly)
 let live = 0, totalLen = 0;
 
 function add(docs) {
@@ -18,6 +20,7 @@ function add(docs) {
     if (was && was !== d.k) drop([was]);
     keyOfFile.set(d.f, d.k);
     nameOf.set(d.f, new Set(terms(String(d.fn || "").replace(/\.[^.]+$/, ""))));
+    pagesOfKey.set(d.k, { f: d.f, b: d.b, fn: d.fn, pages: d.pages.map(x => x.text || "") });
     const ids = [];
     for (const page of d.pages) {
       for (const t of passagesOf(page.text)) {
@@ -53,7 +56,38 @@ function drop(keys) {
       P[pid] = null;
     }
     byKey.delete(k);
+    pagesOfKey.delete(k);
   }
+}
+
+// a question about numbers: every value of these files that fits it, checked one by one
+function numbers({ files = [], q }) {
+  const want = new Set(files), all = [], hits = [], docs = new Map();
+  for (const [k, d] of pagesOfKey) {
+    if (!want.has(d.f) || keyOfFile.get(d.f) !== k) continue;
+    const st = {}, vals = [];
+    d.pages.forEach((text, p) => {
+      const head = text.slice(0, 400) + " " + d.fn;
+      for (const x of valuesOfPage(text, q, st)) vals.push({ x, p, head });
+    });
+    // "del aula 2.3": when the rows themselves say which room, the row decides (not the top of the page)
+    const fl = q.filters || [];
+    const inRows = fl.filter(t => /\d/.test(t) && vals.some(v => fitsFilters(v.x.line, [t])));
+    const others = fl.filter(t => !inRows.includes(t));
+    for (const { x, p, head } of vals) {
+      if (!fitsFilters(x.line, inRows) || !fitsFilters(x.line + " " + head, others)) continue;
+      const it = { v: x.v, raw: x.raw, line: x.line.slice(0, 220), f: d.f, b: d.b, fn: d.fn, p };
+      all.push(it);
+      if (test(q, x.v)) { hits.push(it); docs.set(d.f, (docs.get(d.f) || 0) + 1); }
+    }
+  }
+  const pick = q.op ? hits : all;
+  const fig = figuresOf(pick);
+  const ext = (cmp) => pick.reduce((m, x) => (m == null || cmp(x.v, m.v) ? x : m), null);
+  const top = (cmp) => all.reduce((m, x) => (m == null || cmp(x.v, m.v) ? x : m), null);
+  return { considered: all.length, n: hits.length, figures: fig, max: fig && ext((a, b) => a > b), min: fig && ext((a, b) => a < b),
+    allMax: top((a, b) => a > b), allMin: top((a, b) => a < b),
+    docs: docs.size, list: (q.op ? hits : all).slice(0, 400) };
 }
 
 // the words of the question, and the words of the library that are almost the same (a typo, a longer form)
@@ -138,6 +172,7 @@ self.onmessage = (e) => {
     else if (t === "dropFiles") { drop((e.data.files || []).map(f => keyOfFile.get(f)).filter(Boolean)); v = live; }
     else if (t === "has") v = (e.data.keys || []).filter(k => byKey.has(k));
     else if (t === "search") v = search(e.data.q || {});
+    else if (t === "numbers") v = numbers(e.data);
     else if (t === "stats") v = { passages: live, files: byKey.size };
     self.postMessage({ id, ok: true, v });
   } catch (err) {

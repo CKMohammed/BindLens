@@ -1,5 +1,6 @@
 # BindLens Pro helper on Cloudflare Workers (see README.md). Secrets (set in Cloudflare, never here):
 #   DODO_API_KEY  - Dodo Payments live API key        DODO_TEST_KEY - optional, the test-mode key
+#   ANTHROPIC_API_KEY - for Bindex in the cloud (only used when a device has no AI of its own and the person allowed it)
 name = "bindlens-api"
 main = "src/index.js"
 compatibility_date = "2025-09-01"

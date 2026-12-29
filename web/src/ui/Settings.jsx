@@ -192,6 +192,11 @@ export function Settings() {
         <label class="chk"><input type="checkbox" checked={!settings.value.bindexNoRecent} onChange={(e) => { setSetting("bindexNoRecent", !e.target.checked); if (!e.target.checked) import("../bindex/recent.js").then(r => r.forgetAll()); }} />{_t("Keep my last questions (only in this browser)")}</label>
         {modelChosen() && <button class="btn plain small" onClick={async () => { await forgetModel(); toast(_t("Bindex's AI is no longer in this browser.")); }}>{_t("Take Bindex's AI away from this browser")}</button>}
       </div>
+      <div class="row wrap" style={{ gap: 18, marginTop: 8 }}>
+        <label class="chk" title={_t("When this device has no AI of its own, Bindex asks Claude (Anthropic): it sends only your question and the passages it needs. BindLens keeps nothing.")}><input type="checkbox" checked={settings.value.bindexCloud === true} onChange={(e) => { setSetting("bindexCloud", e.target.checked); import("../bindex/ai.js").then(a => a.detect()); }} />{_t("Claude in the cloud")}</label>
+        {settings.value.bindexCloud === true && <label class="chk"><input type="checkbox" checked={settings.value.bindexCloudFirst === true} onChange={(e) => { setSetting("bindexCloudFirst", e.target.checked); import("../bindex/ai.js").then(a => a.detect()); }} />{_t("Use Claude even when this computer has its own AI")}</label>}
+      </div>
+      <p class="muted small" style={{ margin: "4px 0 0" }}>{_t("When this device has no AI of its own, Bindex asks Claude (Anthropic): it sends only your question and the passages it needs. BindLens keeps nothing.")}</p>
       </>}
       {g === "inst" && <Colours />}
       {g === "privacy" && <>

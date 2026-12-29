@@ -14,7 +14,7 @@ const files = [];
 })("src");
 
 const STR = String.raw`"((?:[^"\\]|\\.)*)"`;
-const re = new RegExp(String.raw`\b_t\(\s*` + STR + String.raw`|\b_n\([^,]+,\s*` + STR + String.raw`\s*,\s*` + STR, "g");
+const re = new RegExp(String.raw`\b(?:_t|S)\(\s*` + STR + String.raw`|\b(?:_n|SN)\([^,]+,\s*` + STR + String.raw`\s*,\s*` + STR, "g");
 const missing = new Map();
 for (const f of files) {
   const src = fs.readFileSync(f, "utf8");

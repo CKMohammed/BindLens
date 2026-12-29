@@ -22,13 +22,19 @@ Cloudflare does not add it, add it by hand: the Worker → *Settings* → *Domai
 
 Optional: `DODO_TEST_KEY` (a Test-mode API key) for the test shop (`?shoptest=1`).
 
-## What it answers
+### Bindex in the cloud (optional)
 
-| Path | Body | Answer |
-|---|---|---|
-| `POST /find` | `{provider: "google" \| "microsoft", token}` | the licence bought with this signed-in account's email |
-| `POST /status` | `{key, key_id}` | the subscription behind a licence |
-| `POST /portal` | `{key, key_id}` or `{provider, token}` | a link to Dodo's customer portal |
+On a device without an AI of its own (phones, most office PCs), Bindex can ask a cloud AI, only when the person allows
+it: it sends the question and the passages of their documents that Bindex picked (a whole document only when they ask
+to summarise or read it), and nothing is kept here.
 
-Who is asking is proved by their own Google / Microsoft sign-in (checked with Google / Microsoft) or by the licence
-key itself. It keeps nothing.
+1. **Anthropic**: the Claude Console (platform.claude.com) → *API Keys* → *Create key*. Add a little credit (Billing).
+   Claude Haiku 5.5 costs $0.10 per million tokens read and $0.50 per million written: a question with its passages
+   is about 5,000-20,000 tokens, so roughly $0.001-0.003 each.
+2. The Worker → *Settings* → *Variables and Secrets* → *Add* → type **Secret**, name `ANTHROPIC_API_KEY`, value: the
+   key → *Deploy*.
+3. Check: `https://api.bindlens.com/health` says `"bindex":true`.
+
+`POST /bindex` `{provider, token}` or `{key, key_id}`, and `{system, messages, tools?, tool_choice?, max_tokens?}` →
+Claude's answer as it comes (server-sent events). Only BindLens users, at most 150 calls an hour each; the model is
+chosen here (`BINDEX_MODEL` can change it), never by the page.

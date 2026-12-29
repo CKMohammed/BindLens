@@ -120,6 +120,47 @@ async function byKey(api, key, keyId) {
   return k;
 }
 
+// ---- Bindex in the cloud (only when the device has no AI of its own, and the person allowed it): the question and the
+// passages of their documents that Bindex picked go to Claude (Anthropic) and the answer comes back, word by word.
+// Nothing is kept here. Only BindLens users (their Google / Microsoft sign-in, or their licence key) can ask.
+const BX_MODEL = "claude-haiku-5-5";
+const who = new Map();     // proof -> {id, at}: so a question does not ask Google (or Dodo) every time
+const per = new Map();     // user -> times of their last questions
+async function bxWho(env, body) {
+  const proof = body.token ? "t:" + body.token : body.key ? "k:" + body.key + ":" + body.key_id : "";
+  if (!proof || proof.length > 5200) return "";
+  const c = who.get(proof);
+  if (c && Date.now() - c.at < 10 * 60000) return c.id;
+  let id = "";
+  if (body.token) id = await whoIs(env, body.provider, body.token);
+  else { const api = dodo(env, false); const k = api ? await byKey(api, body.key, body.key_id) : null; id = k && k.status === "active" ? "licence:" + k.id : ""; }
+  if (id) { who.set(proof, { id, at: Date.now() }); if (who.size > 3000) who.clear(); }
+  return id;
+}
+function bxTooMany(id) {
+  const now = Date.now(), w = (per.get(id) || []).filter(t => now - t < 3600000);
+  w.push(now); per.set(id, w); if (per.size > 5000) per.clear();
+  return w.length > 150;   // 150 calls an hour for one person: far more than anyone asks
+}
+async function bindex(env, body, origin) {
+  if (!env.ANTHROPIC_API_KEY) return json({ error: "not ready" }, 503, origin);
+  const id = await bxWho(env, body);
+  if (!id) return json({ error: "sign in again" }, 401, origin);
+  if (bxTooMany(id)) return json({ error: "slow down" }, 429, origin);
+  const messages = Array.isArray(body.messages) ? body.messages : [];
+  const size = JSON.stringify(messages).length, tools = Array.isArray(body.tools) ? body.tools.slice(0, 8) : undefined;
+  if (!messages.length || size > 200000 || (tools && JSON.stringify(tools).length > 16000)) return json({ error: "bad request" }, 400, origin);
+  const req = { model: env.BINDEX_MODEL || BX_MODEL, max_tokens: Math.min(1500, Math.max(64, body.max_tokens | 0 || 700)),
+    system: String(body.system || "").slice(0, 8000), messages, stream: true };
+  if (tools && tools.length) { req.tools = tools; if (body.tool_choice && typeof body.tool_choice === "object") req.tool_choice = body.tool_choice; }
+  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", body: JSON.stringify(req),
+    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" } });
+  if (!r.ok || !r.body) return json({ error: "ai did not answer", status: r.status }, r.status === 429 || r.status === 529 ? 503 : 502, origin);
+  // Claude's own events, as they come (text, tool calls, the end)
+  return new Response(r.body, { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store",
+    "Access-Control-Allow-Origin": origin, "Vary": "Origin", "X-Content-Type-Options": "nosniff" } });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -127,11 +168,14 @@ export default {
     const origin = ORIGINS.includes(o) ? o : ORIGINS[0];
     if (req.method === "OPTIONS") return json({}, 204, origin);
     if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/health"))
-      return json({ ok: true, live: !!env.DODO_API_KEY, test: !!env.DODO_TEST_KEY }, 200, origin);
+      return json({ ok: true, live: !!env.DODO_API_KEY, test: !!env.DODO_TEST_KEY, bindex: !!env.ANTHROPIC_API_KEY }, 200, origin);
     if (req.method !== "POST") return json({ error: "not found" }, 404, origin);
     if (tooMany(req.headers.get("CF-Connecting-IP") || "?")) return json({ error: "slow down" }, 429, origin);
     let body = {};
     try { body = await req.json(); } catch (e) { return json({ error: "bad request" }, 400, origin); }
+    if (url.pathname === "/bindex") {
+      try { return await bindex(env, body, origin); } catch (e) { return json({ error: "ai did not answer" }, 502, origin); }
+    }
     const api = dodo(env, !!body.test);
     if (!api) return json({ error: "not ready" }, 503, origin);
     try {
