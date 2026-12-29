@@ -32,6 +32,7 @@ BindLens is for people and organisations that handle many documents: accounting 
 - [For property managers](https://bindlens.com/for/property-managers/)
 - [For nonprofits](https://bindlens.com/for/nonprofits/)
 - [Search inside every PDF in a Google Drive folder](https://bindlens.com/search-pdfs-in-google-drive/)
+- [Free tool: search inside many PDFs at once, nothing uploaded](https://bindlens.com/tools/search-multiple-pdfs/)
 - [Download for Windows](https://bindlens.com/download/windows/)
 - [AZBook Reader (free)](https://bindlens.com/download/bookreader/)
 - [Privacy](https://bindlens.com/app/privacy.html)
@@ -39,7 +40,7 @@ BindLens is for people and organisations that handle many documents: accounting 
 
 ## Other languages
 
-- [Español](https://bindlens.com/es/) · [Para despachos](https://bindlens.com/es/para/despachos/) · [Para estudiantes](https://bindlens.com/es/para/estudiantes/)
+- [Español](https://bindlens.com/es/) · [Para despachos](https://bindlens.com/es/para/despachos/) · [Para estudiantes](https://bindlens.com/es/para/estudiantes/) · [Buscador de PDF gratis](https://bindlens.com/es/herramientas/buscar-en-varios-pdf/)
 - [Português](https://bindlens.com/pt/) · [Français](https://bindlens.com/fr/) · [Deutsch](https://bindlens.com/de/) · [Italiano](https://bindlens.com/it/)
 
 ## Contact
