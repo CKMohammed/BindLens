@@ -5,12 +5,12 @@
   var T = ES ? {
     reading: 'Leyendo', of: 'de', ready: 'PDF listos para buscar', none: 'Elige primero tus PDF.',
     noText: 'sin texto (¿escaneado?)', fail: 'no se pudo abrir', matches: 'coincidencias', match: 'coincidencia',
-    page: 'pág.', nothing: 'No hay coincidencias para', found: 'coincidencias en', files: 'archivos', file: 'archivo',
+    page: 'pág.', nothing: 'No hay coincidencias para', found: 'coincidencias en', found1: 'coincidencia en', files: 'archivos', file: 'archivo',
     open: 'Abrir página', type: 'Escribe una palabra para buscar.'
   } : {
     reading: 'Reading', of: 'of', ready: 'PDFs ready to search', none: 'Choose your PDFs first.',
     noText: 'no text (scanned?)', fail: 'could not be opened', matches: 'matches', match: 'match',
-    page: 'p.', nothing: 'No matches for', found: 'matches in', files: 'files', file: 'file',
+    page: 'p.', nothing: 'No matches for', found: 'matches in', found1: 'match in', files: 'files', file: 'file',
     open: 'Open page', type: 'Type a word to search.'
   };
   var $ = function (id) { return document.getElementById(id); };
@@ -74,7 +74,7 @@
           hits.map(function (h) { return '<a class="th" target="_blank" rel="noopener" href="' + d.url + '#page=' + h.page + '"><em>' + T.page + ' ' + h.page + '</em><span>' + h.html + '</span></a>'; }).join('') + '</div>');
       }
     });
-    status(total ? total + ' ' + T.found + ' ' + nfiles + ' ' + (nfiles === 1 ? T.file : T.files) : T.nothing + ' “' + q + '”');
+    status(total ? total + ' ' + (total === 1 ? T.found1 : T.found) + ' ' + nfiles + ' ' + (nfiles === 1 ? T.file : T.files) : T.nothing + ' “' + q + '”');
     $('res').innerHTML = out.join('');
     $('cta2').hidden = false;
   }
