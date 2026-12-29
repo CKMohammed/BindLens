@@ -1,0 +1,47 @@
+# BindLens
+
+> BindLens turns every folder of documents into a book you can read, mark, sign and search. It works on the files in the user's own Google Drive, OneDrive or computer, with no copies on BindLens servers. Web app (bindlens.com) and Windows app, plus a free Windows reader (AZBook Reader).
+
+BindLens is for people and organisations that handle many documents: accounting and tax firms, law firms, property managers, nonprofits, schools and universities, students and researchers.
+
+## What it does
+
+- Shows each folder as a book: PDF, Word, Excel, photos, Google Docs and Google Sheets, one after another.
+- Read and mark: highlight, write notes and sign on the original PDF; changes are saved inside the file.
+- Scan paper documents into the right book.
+- Search the text of every document in a folder at once, scans included, and open each result at its page.
+- Reports: pull deadlines, contacts, invoice totals and tables out of the documents, ready for Excel or PDF.
+- Privacy: files stay in the user's own Google Drive, OneDrive or computer. No copies on BindLens servers.
+
+## Pricing (VAT included)
+
+- 7-day free trial with every feature. Without paying, reading stays free.
+- Pro: €7/month or €70/year, 2 devices.
+- Institutions S: €30/month, 10 devices.
+- Institutions M: €65/month, 25 devices.
+- Institutions L: €110/month, 50 devices.
+- AZBook Reader for Windows: free.
+
+## Pages
+
+- [Home](https://bindlens.com/): overview, plans and example library
+- [Example library (no sign-in)](https://bindlens.com/app/?demo=1)
+- [For accountants](https://bindlens.com/for/accountants/)
+- [For students](https://bindlens.com/for/students/)
+- [For law firms](https://bindlens.com/for/law-firms/)
+- [For property managers](https://bindlens.com/for/property-managers/)
+- [For nonprofits](https://bindlens.com/for/nonprofits/)
+- [Search inside every PDF in a Google Drive folder](https://bindlens.com/search-pdfs-in-google-drive/)
+- [Download for Windows](https://bindlens.com/download/windows/)
+- [AZBook Reader (free)](https://bindlens.com/download/bookreader/)
+- [Privacy](https://bindlens.com/app/privacy.html)
+- [Terms](https://bindlens.com/app/terms.html)
+
+## Other languages
+
+- [Español](https://bindlens.com/es/) · [Para despachos](https://bindlens.com/es/para/despachos/) · [Para estudiantes](https://bindlens.com/es/para/estudiantes/)
+- [Português](https://bindlens.com/pt/) · [Français](https://bindlens.com/fr/) · [Deutsch](https://bindlens.com/de/) · [Italiano](https://bindlens.com/it/)
+
+## Contact
+
+support@bindlens.com
