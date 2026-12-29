@@ -88,9 +88,13 @@ export async function send(text, { wantReport = false } = {}) {
     pending = { ...(pending || {}), ...p };
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; const x = pending; pending = null; if (x) update(id, x); });
   };
+  // what was said just before (for a follow-up): the last question and the start of its answer
+  const before = chat.value.slice(0, -2);
+  const lastQ = [...before].reverse().find(m => m.role === "me"), lastA = [...before].reverse().find(m => m.role === "bx" && m.text);
+  const history = lastQ && lastA ? `Q: ${lastQ.text.slice(0, 200)} A: ${String(lastA.text).replace(/\s+/g, " ").slice(0, 300)}` : "";
   try {
     const { act } = await import("../bindex/act.js");
-    await act(text, { scope: scopeSel.value, prev: lastPlan, signal: ctl.signal, up, wantReport });
+    await act(text, { scope: scopeSel.value, prev: lastPlan, signal: ctl.signal, up, wantReport, history });
   } catch (e) {
     if (ctl.signal.aborted) up({ stopped: true });
     else up({ kind: "answer", text: _t("Something went wrong: {0}", e && e.message || e) });
@@ -197,6 +201,18 @@ function Busy({ text }) {
   );
 }
 
+// the answer as text, with where each fact comes from
+function copyAnswer(m) {
+  const lines = [];
+  if (m.rep) { lines.push(m.rep.title, m.rep.where); if (m.text) lines.push(m.text); for (const r of (m.rep.rows || []).slice(0, 50)) lines.push((r.cells || []).join("\t")); }
+  else {
+    if (m.text) lines.push(String(m.text).replace(/\[(\d+)\]/g, (x, n) => { const h = (m.hits || [])[+n - 1]; return h ? ` (${h.fn}, ${_t("p. {0}", h.p + 1)})` : x; }));
+    for (const x of m.extract || []) { const h = (m.hits || [])[x.i]; lines.push("“" + x.s + "”" + (h ? ` (${h.fn}, ${_t("p. {0}", h.p + 1)})` : "")); }
+    for (const k of m.keyFacts || []) lines.push(`${k.l}: ${k.v}`);
+  }
+  navigator.clipboard?.writeText(lines.filter(Boolean).join("\n")).then(() => toast(_t("Copied.")), () => {});
+}
+
 function Message({ m }) {
   if (m.role === "me") return <div class="bxu">{m.text}</div>;
   return (
@@ -215,6 +231,9 @@ function Message({ m }) {
       {m.kind === "help" && <Help />}
       {m.kind === "answer" || m.kind === "summary" ? <Sources hits={m.hits} text={m.text} terms={m.terms} /> : null}
       {m.stopped && <p class="bxnote">{_t("Stopped.")}</p>}
+      {!m.busy && (m.text || (m.extract && m.extract.length)) && m.kind !== "help" ? (
+        <div class="bxacts"><button class="bxmini" onClick={() => copyAnswer(m)} title={_t("Copy the answer")}><Icon n="copy" size={13} />{_t("Copy")}</button></div>
+      ) : null}
       {m.busy ? <Busy text={m.busy} /> : null}
     </div>
   );
@@ -309,6 +328,14 @@ function BindexWindow() {
   const head = useRef(mascotSvg(28));
   const msgs = chat.value;
   const busy = msgs.some(m => m.busy);
+  // on a phone, the window stays above the keyboard
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const fit = () => { const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); document.documentElement.style.setProperty("--bxkb", kb > 60 ? kb + "px" : "0px"); };
+    vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); fit();
+    return () => { vv.removeEventListener("resize", fit); vv.removeEventListener("scroll", fit); document.documentElement.style.removeProperty("--bxkb"); };
+  }, []);
   useEffect(() => {
     input.current?.focus();
     (async () => {

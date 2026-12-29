@@ -41,9 +41,24 @@ export const REPORTS = [
 const cache = new Map();
 const isSheet = (f) => f.kind === "excel" || (f.kind === "gdoc" && /spreadsheet/.test(f.mime || ""));
 
+// a moment for the page between two files (and between the pages of a long file), so a report never freezes the screen
+let lastBreath = 0;
+async function eachPage(pages, fn) {
+  for (let i = 0; i < pages.length; i++) {
+    fn(pages[i], i);
+    if (performance.now() - lastBreath > 40) { await breathe(); lastBreath = performance.now(); }
+  }
+}
+const breathe = () => new Promise(r => (typeof scheduler !== "undefined" && scheduler.yield ? scheduler.yield().then(r) : setTimeout(r, 0)));
+// a file that cannot be read (broken, or not reachable now) is left out of the report instead of stopping it
 async function readFile(file) {
   const key = file.id + ":" + (file.md5 || file.modified);
+  await breathe(); lastBreath = performance.now();
   if (cache.has(key)) return cache.get(key);
+  try { return await readFileNow(file, key); }
+  catch (e) { return { pages: [], failed: String(e && e.message || e) }; }
+}
+async function readFileNow(file, key) {
   let out;
   if (isSheet(file)) {
     // a spreadsheet (Excel, or a Google Sheet read as Excel): its rows exactly as they are, each sheet a table
@@ -85,7 +100,7 @@ async function contacts(scope, progress) {
   for (const [n, { b, f }] of list.entries()) {
     progress(n, list.length, f.name);
     const { pages } = await readFile(f);
-    pages.forEach((pg, page) => {
+    await eachPage(pages, (pg, page) => {
       // 1. tables with names / emails / phones columns: the row as it is
       for (const t of pg.tables) {
         const h = t.header || [];
@@ -142,7 +157,7 @@ async function tables(scope, progress) {
   for (const [n, { b, f }] of list.entries()) {
     progress(n, list.length, f.name);
     const { pages } = await readFile(f);
-    pages.forEach((pg, page) => {
+    await eachPage(pages, (pg, page) => {
       pg.tables.forEach((t, k) => {
         if (!t.rows.length) return;
         out.push({ title: `${docName(f)}${t.sheet ? " · " + t.sheet : pages.length > 1 ? _t(" · page ") + (page + 1) : ""}${pg.tables.length > 1 ? _t(" · table ") + (k + 1) : ""}`,
@@ -167,7 +182,7 @@ async function deadlines(scope, progress) {
   for (const [n, { b, f }] of list.entries()) {
     progress(n, list.length, f.name);
     const { pages } = await readFile(f);
-    pages.forEach((pg, page) => {
+    await eachPage(pages, (pg, page) => {
       pg.rows.forEach((r, i) => {
         const prev = pg.rows[i - 1]?.text || "";
         const text = r.cells ? r.text : (prev ? prev + "   " + r.text : r.text);
@@ -193,7 +208,7 @@ async function findWord(scope, progress, q) {
     progress(n, list.length, f.name);
     if (f.name.toLowerCase().includes(nq)) rows.push({ cells: [docName(f), "", _t("(in the name of the document)"), b.name], go: where(b, f, 0) });
     const { pages } = await readFile(f);
-    pages.forEach((pg, page) => {
+    await eachPage(pages, (pg, page) => {
       for (const r of pg.rows) if ((r.text || "").toLowerCase().includes(nq)) rows.push({ cells: [docName(f), String(page + 1), r.text, b.name], go: where(b, f, page, q) });
     });
   }
@@ -235,7 +250,7 @@ async function rowsFound(scope, progress, q, exact = false) {
   for (const [n, { b, f }] of list.entries()) {
     progress(n, list.length, f.name);
     const { pages } = await readFile(f);
-    pages.forEach((pg, page) => {
+    await eachPage(pages, (pg, page) => {
       if (isSheet(f)) {
         for (const t of pg.tables) for (const cells of t.rows) for (const v of values) if (cells.some(c => hasValue(c, v, exact))) found.push({ v, b, f, page, cells, header: t.header, sheet: t.sheet });
         return;
@@ -385,7 +400,7 @@ async function columnsFrom(scope, progress, q) {
   for (const [n, { b, f }] of list.entries()) {
     progress(n, list.length, f.name);
     const { pages } = await readFile(f);
-    pages.forEach((pg, page) => {
+    await eachPage(pages, (pg, page) => {
       for (const t of pg.tables) {
         const h = (t.header || []).map(x => String(x || "").toLowerCase().trim());
         const idx = want.map(w => h.findIndex(x => x === w || x.includes(w)));
@@ -408,7 +423,7 @@ async function forms(scope, progress) {
   for (const [n, { b, f }] of list.entries()) {
     progress(n, list.length, f.name);
     const { pages } = await readFile(f);
-    pages.forEach((pg, page) => {
+    await eachPage(pages, (pg, page) => {
       for (const r of pg.rows) {
         if (r.cells) {
           // a two-column table of labels and answers
@@ -469,7 +484,7 @@ export async function compareDocs(a, b) {
   const linesOf = async (f) => {
     const { pages } = await readFile(f.file);
     const out = [];
-    pages.forEach((pg, page) => { for (const r of pg.rows) { const t = (r.text || "").replace(/\s+/g, " ").trim(); if (t) out.push({ t, page }); } });
+    await eachPage(pages, (pg, page) => { for (const r of pg.rows) { const t = (r.text || "").replace(/\s+/g, " ").trim(); if (t) out.push({ t, page }); } });
     return out;
   };
   const A = await linesOf(a), B = await linesOf(b);
@@ -525,7 +540,7 @@ async function personalData(scope, progress) {
   for (const [n, { b, f }] of list.entries()) {
     progress(n, list.length, f.name);
     const { pages } = await readFile(f);
-    pages.forEach((pg, page) => {
+    await eachPage(pages, (pg, page) => {
       pg.rows.forEach((r, i) => {
         const text = r.text || "";
         const add = (what, v) => rows.push({ cells: [what, v, text, docName(f), String(page + 1)], go: where(b, f, page, v) });
@@ -590,7 +605,7 @@ async function duplicates(scope, progress) {
   for (const [n, { b, f }] of list.entries()) {
     progress(n, list.length, f.name);
     const { pages } = await readFile(f);
-    pages.forEach((pg, page) => {
+    await eachPage(pages, (pg, page) => {
       for (const r of pg.rows) {
         if (!r.cells || r.text.split(/\s+/).length < 3) continue;
         const k = r.text.replace(/\s+/g, " ").trim().toLowerCase();
@@ -610,7 +625,7 @@ async function person(scope, progress, q) {
   for (const [n, { b, f }] of list.entries()) {
     progress(n, list.length, f.name);
     const { pages } = await readFile(f);
-    pages.forEach((pg, page) => {
+    await eachPage(pages, (pg, page) => {
       pg.rows.forEach((r, i) => {
         const t = (r.text || "").toLowerCase();
         if (!parts.every(p => t.includes(p))) return;
@@ -633,7 +648,7 @@ async function money(scope, progress) {
   for (const [n, { b, f }] of list.entries()) {
     progress(n, list.length, f.name);
     const { pages } = await readFile(f);
-    pages.forEach((pg, page) => {
+    await eachPage(pages, (pg, page) => {
       // a table with an Amount / Total / Price column: each of its numbers, with the row it is in
       for (const t of pg.tables) {
         const cols = (t.header || []).map((h, j) => SUM_HDR.test(h || "") ? j : -1).filter(j => j >= 0);
@@ -676,7 +691,7 @@ async function extract(kind, scope, progress) {
   for (const [n, { b, f }] of list.entries()) {
     progress(n, list.length, f.name);
     const { pages } = await readFile(f);
-    pages.forEach((pg, page) => {
+    await eachPage(pages, (pg, page) => {
       for (const r of pg.rows) {
         const text = r.text || "";
         let vals = [];
@@ -725,4 +740,18 @@ export async function runReport(id, scope, { q = "", progress = () => {}, exact 
   }
 }
 
-export { ext };
+export { ext, isSheet };
+// a spreadsheet as lines of text for Bindex: each row with its column titles ("Cliente: Fundación Lumen · Importe: 1234.5")
+export async function sheetLines(file, { cachedOnly = false } = {}) {
+  const key = file.id + ":" + (file.md5 || file.modified);
+  if (cachedOnly && !cache.has(key)) return null;
+  const { pages } = await readFile(file);
+  return pages.map(pg => {
+    const t = pg.tables && pg.tables[0];
+    if (!t) return pg.rows.map(r => r.text).join("\n");
+    const head = (t.header || []).map(h => String(h || "").trim());
+    const lines = [(t.sheet ? t.sheet + ": " : "") + head.filter(Boolean).join(" · ")];
+    for (const r of t.rows) lines.push(r.map((c, j) => { const v = String(c ?? "").trim(); return v ? (head[j] ? head[j] + ": " : "") + v : ""; }).filter(Boolean).join(" · "));
+    return lines.join("\n");
+  });
+}

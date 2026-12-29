@@ -8,7 +8,7 @@ const GROUPS = [
   "pago payment pay abono cobro", "importe amount cantidad suma sum total", "precio price fee coste cost costs cuesta cuestan vale valen tarifa rate cuota",
   "presupuesto budget quote quotation estimate oferta", "gasto expense expenditure spending", "impuesto tax iva vat tributo hacienda",
   "vencimiento expiry expiration expires due caducidad vence", "renovacion renewal renew prorroga", "plazo deadline term period",
-  "fecha date dia day", "firma signature signed firmado sign", "seguro insurance cover coverage", "poliza policy",
+  "fecha date dia day", "firma firmar firmado firmada firmo signature signed sign signing", "seguro insurance cover coverage", "poliza policy",
   "siniestro claim parte accident accidente", "franquicia excess deductible", "mascota pet pets animal animales perro dog gato cat",
   "cliente client customer", "proveedor supplier vendor provider", "empresa company business firm sociedad", "empleado employee staff trabajador worker",
   "nomina payroll salary salario sueldo wage", "reunion meeting junta", "acta minutes", "acuerdos decisions agreed decisiones",
@@ -16,7 +16,7 @@ const GROUPS = [
   "cancelacion cancellation termination rescision baja", "preaviso notice aviso avisar avisa notificar notify", "penalizacion penalty fine multa recargo",
   "fianza deposit deposito garantia guarantee warranty", "mantenimiento maintenance service revision servicing",
   "reparacion repair averia fault breakdown", "reforma fit-out fitout refurbishment renovation works obras remodelacion acondicionamiento", "caldera boiler calefaccion heating", "coche car vehiculo vehicle auto",
-  "casa house home hogar vivienda dwelling", "oficina office despacho", "limpieza cleaning", "suministros supplies material",
+  "casa house home hogar vivienda dwelling piso flat apartment apartamento", "oficina office despacho", "limpieza cleaning", "suministros supplies material",
   "horario hours schedule opening", "direccion address domicilio", "telefono phone telephone movil mobile", "correo email mail e-mail",
   "alumno student estudiante", "profesor teacher lecturer docente", "clase lecture class leccion", "tesis thesis dissertation",
   "capitulo chapter", "bibliografia references bibliography referencias", "investigacion research estudio study",
@@ -24,7 +24,7 @@ const GROUPS = [
   "productividad productivity", "archivo archive file", "digital digitales", "obligacion obligation duty responsabilidad responsibility",
   "derecho right rights", "clausula clause condicion condition terms", "duracion duration length", "inicio start beginning comienzo",
   "fin end final termina terminar acaba ends expira expires expiry vence caduca", "mensual monthly mes month", "anual annual yearly year", "semanal weekly semana week",
-  "persona person people gente", "nombre name", "numero number referencia reference",
+  "persona person people gente", "nuevo nueva nuevos nuevas new", "informe report memoria", "responsable owner encargado who", "venta ventas sale sales sold vendido facturacion turnover", "region zona area territorio territory", "producto product articulo item", "inquilino tenant arrendatario", "propietario owner dueno titular", "garantia warranty guarantee", "inspeccion inspection revision", "incendio fire incendios", "seguridad safety security", "aparcamiento parking garaje garage", "permiso permit licencia licence license", "renta rent alquiler mensualidad", "junta board consejo directiva", "decision decisiones decision decisions acuerdo", "mudanza move traslado relocation", "limpieza cleaning", "calefaccion heating", "refrigeracion cooling aire acondicionado", "mantenimiento maintenance upkeep", "nombre name", "numero number referencia reference",
 ];
 const MAP = new Map();
 for (const g of GROUPS) {

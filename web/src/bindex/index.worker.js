@@ -8,6 +8,7 @@ const post = new Map();       // term -> [pid, tf, pid, tf, ...]
 const df = new Map();         // term -> passages that have it
 const byKey = new Map();      // file key -> [pid...]
 const keyOfFile = new Map();  // file id -> its key now (a changed file gets a new key: the old passages go)
+const nameOf = new Map();     // file id -> the words of its name (a question that names the document finds it first)
 let live = 0, totalLen = 0;
 
 function add(docs) {
@@ -16,6 +17,7 @@ function add(docs) {
     const was = keyOfFile.get(d.f);
     if (was && was !== d.k) drop([was]);
     keyOfFile.set(d.f, d.k);
+    nameOf.set(d.f, new Set(terms(String(d.fn || "").replace(/\.[^.]+$/, ""))));
     const ids = [];
     for (const page of d.pages) {
       for (const t of passagesOf(page.text)) {
@@ -61,7 +63,7 @@ function expand(list) {
   for (const { t, w = 1 } of list) {
     for (const s of terms(t)) {
       if (post.has(s)) out.set(s, Math.max(out.get(s) || 0, w));
-      if (s.length < 4) continue;
+      if (s.length < 4 || w < 0.85) continue;
       let extra = 0;
       for (const v of vocab) {
         if (v === s || extra > 24) continue;
@@ -95,10 +97,15 @@ function search({ q = [], phrases = [], files = null, books = null, k = 8, perFi
     }
   }
   const ph = phrases.map(fold).filter(s => s.length > 2);
+  const qwords = new Set(q.filter(x => (x.w || 1) >= 0.85).flatMap(x => terms(x.t)));
+  const nameHit = new Map();
+  for (const [f, ws] of nameOf) { let n = 0; for (const w of ws) if (qwords.has(w)) n++; if (n) nameHit.set(f, n); }
   const ranked = [];
   for (const [pid, s0] of score) {
     const x = P[pid];
     let s = s0 * (1 + 0.35 * ((hitsOf.get(pid) || 1) - 1));
+    const nh = nameHit.get(x.f);
+    if (nh) s *= 1 + 0.45 * Math.min(nh, 3);
     if (ph.length) { const ft = fold(x.t); for (const p of ph) if (ft.includes(p)) s *= 1.6; }
     ranked.push([pid, s]);
   }
@@ -110,10 +117,16 @@ function search({ q = [], phrases = [], files = null, books = null, k = 8, perFi
     const c = per.get(x.f) || 0;
     if (c >= perFile) continue;
     per.set(x.f, c + 1);
-    hits.push({ f: x.f, b: x.b, fn: x.fn, bn: x.bn, p: x.p, t: x.t, s: Math.round(s * 100) / 100 });
+    // the start of the next passage of the same page: a sentence cut at the end can be read whole
+    const nx = P[pid + 1];
+    const after = nx && nx.k === x.k && nx.p === x.p ? nx.t.split(/\s+/).slice(0, 60).join(" ") : "";
+    hits.push({ f: x.f, b: x.b, fn: x.fn, bn: x.bn, p: x.p, t: x.t, c: after, s: Math.round(s * 100) / 100 });
     if (hits.length >= k) break;
   }
-  return { hits, terms: [...want.keys()] };
+  // each word with its weight: how much it was asked for, times how rare it is (a rare word says more)
+  const idfOf = (w) => { const n = df.get(w) || 0; return Math.log(1 + (live - n + 0.5) / (n + 0.5)); };
+  let top = 0; for (const w of want.keys()) top = Math.max(top, idfOf(w));
+  return { hits, terms: [...want.entries()].map(([t, w]) => { const r = idfOf(t) / (top || 1); return [t, Math.round(w * (0.35 + 0.65 * r) * 100) / 100, Math.round(r * 100) / 100]; }) };
 }
 
 self.onmessage = (e) => {
@@ -122,6 +135,7 @@ self.onmessage = (e) => {
     let v = null;
     if (t === "add") { add(e.data.docs || []); v = live; }
     else if (t === "drop") { drop(e.data.keys || []); v = live; }
+    else if (t === "dropFiles") { drop((e.data.files || []).map(f => keyOfFile.get(f)).filter(Boolean)); v = live; }
     else if (t === "has") v = (e.data.keys || []).filter(k => byKey.has(k));
     else if (t === "search") v = search(e.data.q || {});
     else if (t === "stats") v = { passages: live, files: byKey.size };

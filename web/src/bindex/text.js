@@ -46,7 +46,9 @@ export function terms(text, { keepStop = false } = {}) {
 
 // passages: a page cut in pieces of about 90 words (a little overlap), so an answer can say exactly where it is
 export function passagesOf(text, size = 90, overlap = 18) {
-  const lines = String(text || "").split(/\n+/).map(s => s.trim()).filter(Boolean);
+  // a word cut at the end of a line ("arrenda-" / "miento") is one word again
+  const joined = String(text || "").replace(/(\p{Ll})-[ \t]*\n[ \t]*(\p{Ll})/gu, "$1$2");
+  const lines = joined.split(/\n+/).map(s => s.trim()).filter(Boolean);
   const out = [];
   let cur = [], n = 0;
   const flush = () => { if (cur.length) out.push(cur.join("\n")); };

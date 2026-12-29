@@ -147,6 +147,12 @@ export function Find() {
       if (!anyF && norm(b.name).includes(nq)) out.push({ type: "book", b, label: b.name, sub: _t("Book · {0} files", b.files.length) });
       for (const f of b.files) if (norm(f.name).includes(nq) && fileOk(b, f)) out.push({ type: "file", b, f, label: f.name, sub: b.name });
     }
+    // a question or a request: Bindex answers it (first when it reads like one)
+    if (!anyF && !settings.value.bindexOff && q.trim().length > 2) {
+      const text = q.trim();
+      const ask = { type: "action", a: { label: _t("Ask Bindex: \"{0}\"", text), icon: "sparkle", run: () => import("./Bindex.jsx").then(m => m.openBindex(text)) }, label: _t("Ask Bindex: \"{0}\"", text), sub: _t("Answers, reports and summaries from your documents") };
+      if (text.split(/\s+/).length >= 3 || /\?\s*$/.test(text)) out.unshift(ask); else out.push(ask);
+    }
     return out.slice(0, 30);
   }, [nq, books.value, flt]);
 

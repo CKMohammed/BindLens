@@ -74,7 +74,7 @@ const KIND = [
   ["case", R(String.raw`\b(que falta|what is missing|faltan|missing documents?|requisitos|checklist|expedientes?)\b`)],
   ["status", R(String.raw`\b(estado de (los |)archivos|status of (the |)files|pendientes de firma|archivos pendientes|files pending)\b`)],
   ["forms", R(String.raw`\b(formularios?|forms? answers?|respuestas de (los |)formularios)\b`)],
-  ["money", R(String.raw`\b(importes?|dinero|money|facturas?|facturad\w*|invoices?|pagos?|payments?|gastos?|expenses?|costes?|costs?|precios?|prices?|cobr\w*|presupuestos?|quotes?|totales|amounts?|euros?|cuanto (dinero|suma|cuesta|cuestan|vale|hemos|he)|how much)\b|€|\$|£`)],
+  ["money", R(String.raw`\b(importes?|dinero|money|facturas?|facturad\w*|facturacion|invoices?|pagos?|payments?|gastos?|expenses?|costes?|costs?|precios?|prices?|cobr\w*|presupuestos?|quotes?|totales|total de|totals?|sumas?|sum of|amounts?|euros?|ventas|sales|ingresos|revenue|turnover|cuanto (dinero|suma|cuesta|cuestan|vale|hemos|he|vendimos|hemos vendido|facturamos)|how much)\b|€|\$|£`)],
   ["contacts", R(String.raw`\b(contactos?|contacts?|personas? de contacto|agenda|directorio|directory|quien es quien|who is who)\b`)],
   ["Emails", R(String.raw`\b(correos?( electronicos?)?|emails?|e-mails?|direcciones de correo)\b`)],
   ["Phones", R(String.raw`\b(telefonos?|phones?|moviles?|mobiles?|numeros de telefono)\b`)],

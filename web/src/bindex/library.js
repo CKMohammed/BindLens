@@ -1,8 +1,9 @@
 // The library as Bindex reads it: the words of every page, put in its index (in a worker) the first time,
 // and the places to look (this document, this book, all books).
-import { wordsOf } from "../docs.js";
+import { wordsOf, onDocChange } from "../docs.js";
 import { books, currentBook, currentFile, view, openBooks } from "../state.js";
 import { isPaged } from "../util.js";
+import { isSheet, sheetLines } from "../reports/run.js";
 import { _t } from "../i18n.js";
 
 let worker = null, seq = 0;
@@ -17,6 +18,10 @@ function call(t, data = {}) {
 }
 
 export const keyOf = (f) => f.id + ":" + (f.md5 || f.modified || "");
+// a document changed here (its words read from a scan, its text edited): read again next time
+try { onDocChange((fileId, what) => { if (worker && fileId && what !== "marks") call("dropFiles", { files: [fileId] }); }); } catch (e) {}
+const wordless = new Set();   // documents without any words (scans not read yet)
+export function noWords(list) { const ids = new Set(list.flatMap(b => b.files.map(f => f.id))); return [...wordless].filter(x => ids.has(x.split("|")[0])).map(x => x.split("|").slice(1).join("|")); }
 const readable = (f) => isPaged(f.kind) && f.kind !== "image" && (!f.size || f.size < 40e6);
 
 // where to look: "doc" (the open document), "book" (the open book), "all", or "auto" (the open book, else all)
@@ -38,7 +43,7 @@ export async function ensure(list, { progress = () => {}, signal, cachedOnly = f
   let batch = [];
   const flush = async () => { if (batch.length) { await call("add", { docs: batch }); batch = []; } };
   for (const x of todo) {
-    const w = await wordsOf(x.f, { cachedOnly: true });
+    const w = await textOf(x.f, true);
     if (w) batch.push(docOf(x, w)); else later.push(x);
     if (batch.length >= 8) await flush();
   }
@@ -48,12 +53,19 @@ export async function ensure(list, { progress = () => {}, signal, cachedOnly = f
   for (const x of later) {
     if (signal?.aborted) break;
     progress(++n, later.length, x.f.name);
-    try { const w = await wordsOf(x.f); if (w) await call("add", { docs: [docOf(x, w)] }); } catch (e) {}
+    try { const w = await textOf(x.f, false); if (w) await call("add", { docs: [docOf(x, w)] }); } catch (e) {}
   }
   return { files: files.length, read: later.length };
 }
 
+// the words of a file: a spreadsheet row by row with its column titles; anything else page by page
+async function textOf(f, cachedOnly) {
+  if (isSheet(f)) { const pages = await sheetLines(f, { cachedOnly }); return pages ? { pages } : null; }
+  return wordsOf(f, { cachedOnly });
+}
+
 function docOf({ b, f }, w) {
+  if (!(w.pages || []).some(t => (t || "").trim())) wordless.add(f.id + "|" + f.name); else wordless.delete(f.id + "|" + f.name);
   return { k: keyOf(f), f: f.id, b: b.id, fn: f.name, bn: b.name, pages: (w.pages || []).map((text, p) => ({ p, text: text || "" })) };
 }
 

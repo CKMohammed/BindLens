@@ -2495,5 +2495,13 @@ export default {
  "{0} people and contacts from {1}.": "{0} personas y contactos de {1}.",
  "What your documents say about it": "Lo que dicen tus documentos sobre ello",
  "\"{0}\" is not written as such; these are the lines about it.": "«{0}» no aparece escrito tal cual; estas son las líneas que hablan de ello.",
- "What your documents say about \"{0}\"": "Lo que dicen tus documentos sobre «{0}»"
+ "What your documents say about \"{0}\"": "Lo que dicen tus documentos sobre «{0}»",
+ "{0} document has no words yet (a scan): {1}. Open it and read the words of its scanned pages, and I will find what it says.": "{0} documento aún no tiene palabras (es un escaneo): {1}. Ábrelo y lee las palabras de sus páginas escaneadas, y encontraré lo que dice.",
+ "{0} documents have no words yet (scans): {1}. Open them and read the words of their scanned pages, and I will find what they say.": "{0} documentos aún no tienen palabras (son escaneos): {1}. Ábrelos y lee las palabras de sus páginas escaneadas, y encontraré lo que dicen.",
+ "Sum of {0} amounts": "Suma de {0} importes",
+ "Together: {0}.": "En total: {0}.",
+ "Copy the answer": "Copiar la respuesta",
+ "Ask Bindex: \"{0}\"": "Preguntar a Bindex: «{0}»",
+ "Answers, reports and summaries from your documents": "Respuestas, informes y resúmenes de tus documentos",
+ "Note: \"{0}\" is a scan without words yet, so I cannot read it. Open it and read the words of its scanned pages.": "Ojo: «{0}» es un escaneo que aún no tiene palabras, así que no puedo leerlo. Ábrelo y lee las palabras de sus páginas escaneadas."
 };
