@@ -1,0 +1,123 @@
+/* Bindex: the round button in the corner and its small window. Minimal: white, one line on top, the answer. */
+.bxfab{position:fixed;right:calc(var(--fwr, 0px) + 16px);bottom:calc(var(--fw, 0px) + 16px);z-index:40;width:58px;height:58px;border-radius:50%;
+  border:0;padding:0;background:var(--panel,#fff);display:flex;align-items:center;justify-content:center;cursor:pointer;
+  box-shadow:0 10px 26px -8px rgba(23,21,31,.35),0 0 0 1px rgba(23,21,31,.05);transition:transform .18s cubic-bezier(.2,.7,.2,1),box-shadow .18s}
+.bxfab:hover{transform:translateY(-2px) scale(1.04);box-shadow:0 14px 30px -8px rgba(23,21,31,.4),0 0 0 1px rgba(23,21,31,.05)}
+.bxfab:focus-visible{outline:3px solid var(--accent-soft);outline-offset:2px}
+.bxfab span{display:flex}
+
+.bxwin{position:fixed;right:calc(var(--fwr, 0px) + 16px);bottom:calc(var(--fw, 0px) + 16px);z-index:46;width:min(384px,calc(100vw - 24px));
+  height:min(600px,calc(100vh - 90px));display:flex;flex-direction:column;background:var(--panel,#fff);color:var(--ink);
+  border:1px solid var(--line);border-radius:20px;box-shadow:0 18px 44px -12px rgba(23,21,31,.28);overflow:hidden;
+  animation:bxin .22s cubic-bezier(.2,.7,.2,1);font:400 14.5px/1.5 var(--f-body)}
+@keyframes bxin{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+.bxhead{display:flex;align-items:center;gap:9px;padding:10px 10px 10px 14px;border-bottom:1px solid var(--line)}
+.bxhead b{font:700 15px var(--f-ui, var(--f-body))}
+.bxhm{display:flex}
+.bxhead .grow{flex:1}
+.bxib{border:0;background:transparent;color:var(--muted);width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;flex:none}
+.bxib:hover{background:var(--panel2);color:var(--ink)}
+.bxtopbar{display:block;height:2px;background:var(--line)}
+.bxtopbar i{display:block;height:100%;background:var(--accent);transition:width .3s}
+
+.bxbody{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px;overscroll-behavior:contain}
+.bxempty{margin:auto 0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:6px 0}
+.bxbig{display:flex;margin-bottom:4px}
+.bxempty h3{margin:0;font:700 18px var(--f-display, var(--f-body))}
+.bxempty p{margin:0;color:var(--muted);font-size:13.5px;max-width:290px}
+.bxtry{display:flex;flex-direction:column;gap:6px;width:100%;margin-top:10px}
+.bxtry button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:12px;padding:8px 12px;text-align:left;font:inherit;font-size:13.5px;cursor:pointer}
+.bxtry button:hover{border-color:var(--line2);background:var(--panel2)}
+.bxrecent{width:100%;margin-top:10px;text-align:left}
+.bxrh{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted);padding:0 2px 4px;text-transform:uppercase;letter-spacing:.04em}
+.bxri{display:flex;align-items:center;border-radius:10px}
+.bxri:hover{background:var(--panel2)}
+.bxrq{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:transparent;color:var(--ink);font:inherit;font-size:13.5px;padding:7px 6px;cursor:pointer;text-align:left}
+.bxrq span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bxrq svg{color:var(--faint);flex:none}
+.bxrx{border:0;background:transparent;color:var(--faint);width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;opacity:.7}
+.bxrx:hover{color:var(--ink);background:var(--line);opacity:1}
+@media (hover:hover){.bxri .bxrx{opacity:0}.bxri:hover .bxrx,.bxrx:focus-visible{opacity:1}}
+.bxlink{border:0;background:transparent;color:var(--accent);font:600 12.5px var(--f-ui, inherit);cursor:pointer;padding:2px 4px;text-transform:none;letter-spacing:0}
+.bxlink:hover{text-decoration:underline}
+.bxbrain{margin-top:12px;font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 6px;max-width:300px}
+.bxbrain.on{color:var(--ink)}
+.bxbrain.on svg{color:#D4A62A}
+.bxbar{display:block;width:180px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.bxbar i{display:block;height:100%;background:var(--accent)}
+
+.bxu{align-self:flex-end;max-width:82%;background:var(--panel2);border-radius:14px 14px 4px 14px;padding:8px 12px;white-space:pre-wrap;word-wrap:break-word}
+.bxm{display:flex;flex-direction:column;gap:8px;max-width:100%}
+.bxrich p{margin:0 0 6px}
+.bxrich p:last-child{margin-bottom:0}
+.bxrich ul{margin:2px 0 6px;padding-left:18px}
+.bxrich li{margin:2px 0}
+.bxcite{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;margin:0 1px;border-radius:5px;border:0;
+  background:var(--accent-soft);color:var(--accent);font:700 10.5px var(--f-ui, inherit);vertical-align:2px;cursor:pointer}
+.bxcite:hover{background:var(--accent);color:var(--accent-ink,#fff)}
+.bxsrc{display:flex;flex-wrap:wrap;gap:6px}
+.bxchip{display:inline-flex;align-items:center;gap:5px;max-width:100%;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:3px 8px;font:500 12px var(--f-ui, inherit);cursor:pointer}
+.bxchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}
+.bxchip small{color:var(--muted);font-size:11px}
+.bxchip:hover{border-color:var(--accent);color:var(--accent)}
+.bxext{display:flex;flex-direction:column;gap:6px}
+.bxext blockquote{margin:0;padding:6px 10px;border-left:3px solid var(--accent-soft);background:var(--panel2);border-radius:0 8px 8px 0;font-size:13.5px}
+.bxkf{display:flex;flex-direction:column;gap:3px;font-size:13px}
+.bxkf b{font-weight:600;margin-right:6px}
+.bxdoc{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+.bxdoc small{margin-left:auto}
+.bxnote{margin:0;font-size:12.5px;color:var(--muted)}
+.bxhelp ul{margin:0 0 6px;padding-left:18px}
+.bxhelp li{margin:3px 0}
+
+.bxrep{border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.bxrept{display:flex;align-items:center;gap:7px}
+.bxrept b{font-size:14.5px;line-height:1.3}
+.bxrept svg{color:var(--accent);flex:none}
+.bxwhere{font-size:12px;color:var(--muted);margin-top:-6px}
+.bxfig{display:flex;gap:6px}
+.bxf{flex:1;min-width:0;background:var(--panel2);border-radius:10px;padding:6px 8px;display:flex;flex-direction:column}
+.bxf b{font:800 17px var(--f-display, var(--f-body));line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bxf small{font-size:11px;color:var(--muted);line-height:1.25}
+.bxf.bad b{color:#C62828}.bxf.warn b{color:#B26A00}.bxf.ok b{color:#2E7D32}
+.bxrows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.bxrows li button{width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:12.5px;padding:6px 2px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bxrows li button:hover{color:var(--accent)}
+.bxopen{align-self:flex-start;display:inline-flex;align-items:center;gap:5px;border:0;background:var(--accent);color:var(--accent-ink,#fff);border-radius:10px;padding:7px 12px;font:600 13px var(--f-ui, inherit);cursor:pointer}
+.bxopen small{opacity:.8;font-weight:500}
+
+.bxbusy{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
+.bxbt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bxdots{display:inline-flex;gap:3px}
+.bxdots i{width:5px;height:5px;border-radius:50%;background:var(--accent);opacity:.3;animation:bxdot 1s infinite}
+.bxdots i:nth-child(2){animation-delay:.15s}.bxdots i:nth-child(3){animation-delay:.3s}
+@keyframes bxdot{0%,100%{opacity:.25;transform:none}40%{opacity:1;transform:translateY(-2px)}}
+.bxstop{border:0;background:transparent;color:var(--muted);font:600 12px var(--f-ui, inherit);cursor:pointer;text-decoration:underline;padding:2px}
+
+.bxcomp{padding:10px 12px 8px;border-top:1px solid var(--line)}
+.bxfield{display:flex;align-items:flex-end;gap:4px;border:1px solid var(--line2);border-radius:14px;padding:4px 4px 4px 4px;background:var(--panel)}
+.bxfield:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.bxfield textarea{flex:1;min-width:0;border:0;outline:none;resize:none;background:transparent;color:var(--ink);font:inherit;font-size:14.5px;line-height:1.45;padding:5px 2px;max-height:112px}
+.bxfield textarea::placeholder{color:var(--faint)}
+.bxsend{width:32px;height:32px;border-radius:10px;border:0;background:var(--accent);color:var(--accent-ink,#fff);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.bxsend:disabled{opacity:.35;cursor:default}
+.bxsend.stop{background:var(--ink)}
+.bxsq{width:10px;height:10px;border-radius:2px;background:var(--panel)}
+.bxfoot{display:flex;align-items:center;justify-content:center;gap:5px;padding-top:7px;font-size:11.5px;color:var(--muted)}
+.bxscope{display:inline-flex;align-items:center;gap:2px;border:0;background:transparent;color:var(--muted);font:inherit;cursor:pointer;padding:0;max-width:170px}
+.bxscope:hover{color:var(--ink)}
+
+@media (max-width:760px){
+  .bxfab{right:14px;bottom:calc(140px + env(safe-area-inset-bottom));width:54px;height:54px}
+  .bxwin{left:8px;right:8px;width:auto;bottom:calc(8px + env(safe-area-inset-bottom));height:min(80vh,640px);border-radius:20px}
+}
+@media (prefers-reduced-motion:reduce){.bxwin{animation:none}.bxdots i{animation:none;opacity:.6}}
+
+/* in Reports: ask Bindex for the report in your own words, and its few words on top of the report */
+.bxask{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;padding:8px 8px 8px 10px;margin-bottom:14px;background:var(--panel2)}
+.bxask .field{flex:1;min-width:0;background:var(--panel)}
+.bxaskm{display:flex;flex:none}
+.bxnoteband{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:12px;background:var(--panel2)}
+.bxnoteband p{margin:0 0 4px}
+.bxnoteband p:last-child{margin-bottom:0}
+@media (max-width:760px){.bxask{flex-wrap:wrap}.bxask .field{flex-basis:calc(100% - 50px)}.bxask .btn{width:100%}}

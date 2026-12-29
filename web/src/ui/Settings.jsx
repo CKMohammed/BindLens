@@ -11,6 +11,7 @@ import { pinHash } from "./Lock.jsx";
 import { signOut } from "../actions.js";
 import { brandOf } from "../util.js";
 import { _t, loc, lang, LANGS, setLang } from "../i18n.js";
+import { modelChosen, forgetModel } from "../bindex/ai.js";
 
 const PRESETS = [
   { name: "BindLens", colors: DEFAULT_FRAME },
@@ -175,6 +176,21 @@ export function Settings() {
       <div class="row wrap" style={{ gap: 18 }}>
         <label class="chk"><input type="checkbox" checked={!settings.value.hideRail} onChange={(e) => setSetting("hideRail", !e.target.checked)} />{_t("The small icons on the frame (the tools to mark, Reports, Scan...). Off: the tools go back to the top bar")}</label>
         {installPrompt.value && <button class="btn soft small" onClick={installApp}><Icon n="download" size={16} />{_t("Install BindLens as an app")}</button>}
+      </div>
+      <h3 style={{ margin: "22px 0 8px", font: "700 16px var(--f-display)" }}>{_t("Bindex, the assistant")}</h3>
+      <div class="row wrap" style={{ gap: 18, marginBottom: 10 }}>
+        <label class="chk"><input type="checkbox" checked={!settings.value.bindexOff} onChange={(e) => setSetting("bindexOff", !e.target.checked)} />{_t("Bindex in the corner")}</label>
+        <label class="chk"><input type="checkbox" checked={settings.value.bindexAnim !== false} onChange={(e) => setSetting("bindexAnim", e.target.checked)} />{_t("Its short animation now and then")}</label>
+        <select class="field" style={{ width: "auto" }} disabled={settings.value.bindexAnim === false} value={settings.value.bindexEvery || "30"} onChange={(e) => setSetting("bindexEvery", e.target.value)}>
+          <option value="15">{_t("At most every 15 minutes")}</option>
+          <option value="30">{_t("At most every 30 minutes")}</option>
+          <option value="60">{_t("At most every hour")}</option>
+          <option value="day">{_t("Once a day")}</option>
+        </select>
+      </div>
+      <div class="row wrap" style={{ gap: 18 }}>
+        <label class="chk"><input type="checkbox" checked={!settings.value.bindexNoRecent} onChange={(e) => { setSetting("bindexNoRecent", !e.target.checked); if (!e.target.checked) import("../bindex/recent.js").then(r => r.forgetAll()); }} />{_t("Keep my last questions (only in this browser)")}</label>
+        {modelChosen() && <button class="btn plain small" onClick={async () => { await forgetModel(); toast(_t("Bindex's AI is no longer in this browser.")); }}>{_t("Take Bindex's AI away from this browser")}</button>}
       </div>
       </>}
       {g === "inst" && <Colours />}

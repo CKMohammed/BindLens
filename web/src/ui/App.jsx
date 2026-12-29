@@ -23,6 +23,7 @@ import { FrameBar, frameBarOn } from "./FrameBar.jsx";
 import { Band } from "./Band.jsx";
 import { UploadPanel } from "./Uploads.jsx";
 import { Hints } from "./FirstRun.jsx";
+import { Bindex } from "./Bindex.jsx";
 import { Logo } from "./Logo.jsx";
 import { mix, brandOf } from "../util.js";
 import { _t, _n, lang, LANGS, setLang, isEs } from "../i18n.js";
@@ -291,6 +292,7 @@ export function App() {
       {open && !consult.value && <button class="fabscan" title={_t("Scan paper")} aria-label={_t("Scan paper")} onClick={() => openPanel("scan", {})}><Icon n="scan" size={24} /></button>}
       {open && panel.value && <Panels />}
       {open && <Pip />}
+      {open && !consult.value && <Bindex />}
       {open && <UploadPanel />}
       {open && !shut && !consult.value && <Hints />}
       {readMode.value && scratch.value && <Scratch />}

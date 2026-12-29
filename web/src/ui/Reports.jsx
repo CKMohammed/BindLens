@@ -15,6 +15,8 @@ import { idb } from "../idb.js";
 import { countOf, summaryOf, chartOf, chartSvg, repTheme, visibleCols, toTsv, toCsv, reportXlsx, reportPdfHtml, reportPdfSpec,
   printsOf, markNew, rowPrint } from "../reports/out.js";
 import { _t, loc, _tv, _n } from "../i18n.js";
+import { mascotSvg } from "../bindex/mascot.js";
+import "./bindex.css";
 
 // the reports most people need, first; the others under More reports
 export const ESSENTIALS = ["contacts", "deadlines", "money", "tables", "case", "find", "person", "marks"];
@@ -167,7 +169,7 @@ export function ReportsMade({ onOpen, max = 8, compact = false }) {
   );
 }
 
-export function Reports({ compare, pickId, rerun }) {
+export function Reports({ compare, pickId, rerun, preset }) {
   const [pick, setPick] = useState(() => (pickId && REPORTS.find(r => r.id === pickId)) || null);
   const [scope, setScope] = useState(currentBook.value ? "book" : "all");
   const [q, setQ] = useState("");
@@ -178,6 +180,28 @@ export function Reports({ compare, pickId, rerun }) {
   const [some, setSome] = useState(() => settings.value.repBooks || (currentBook.value ? [currentBook.value.id] : []));
   const [making, setMaking] = useState("");
   const close = () => { panel.value = null; };
+  const [ask, setAsk] = useState("");
+  const [bx, setBx] = useState("");
+  useEffect(() => { if (preset) setRep(preset); }, [preset]);
+  // Bindex: the report described in your own words - it chooses the report, the books, the dates and the words
+  const askBindex = async () => {
+    const t = ask.trim();
+    if (!t || bx) return;
+    setBx(_t("Thinking..."));
+    setRep(null);
+    try {
+      const [{ act }, { remember }] = await Promise.all([import("../bindex/act.js"), import("../bindex/recent.js")]);
+      remember(t);
+      let got = null;
+      const where = scope === "doc" ? "doc" : scope === "book" ? "book" : "all";
+      await act(t, { scope: where, wantReport: true, up: (p) => {
+        if (p.busy !== undefined) setBx(p.busy || "");
+        if (p.rep) { got = { ...p.rep, notes: p.notes || [], note: "" }; setRep(got); }
+        else if (got && p.text !== undefined) { got = { ...got, note: p.text }; setRep(got); }
+      } });
+    } catch (e) { toast(_t("Bindex could not make it: ") + (e.message || e), "bad"); }
+    setBx("");
+  };
   const toggleSome = (id) => { const n = some.includes(id) ? some.filter(x => x !== id) : [...some, id]; setSome(n); setSetting("repBooks", n); };
   const book = currentBook.value;
   const file = currentFile.value;
@@ -296,17 +320,29 @@ export function Reports({ compare, pickId, rerun }) {
         <button class="btn plain" disabled={!!making} onClick={asPdf}><Icon n="print" size={17} />{making === "pdf" ? _t("Making...") : _t("PDF")}</button>
         <button class="btn" disabled={!!making} onClick={saveInBook}><Icon n="drive" size={17} />{_t("Save in a book")}</button>
       </> : null}>
-      {busy ? (
+      {bx && !rep ? (
+        <div style={{ textAlign: "center", padding: 30 }}>
+          <div class="spinner" />
+          <p class="muted small">{bx}</p>
+        </div>
+      ) : busy ? (
         <div style={{ textAlign: "center", padding: 30 }}>
           <div class="spinner" />
           <p class="muted small">{_t("Reading {0}... {1} of {2}", busy.name || _t("your documents"), busy.n, busy.of)}</p>
         </div>
       ) : rep ? <>
+        {(rep.note || (rep.notes || []).length > 0 || (bx && rep.by === "bindex")) && <BindexNote rep={rep} busy={bx} />}
         <Summary rep={rep} />
         {rep.id === "case" && rep.facts?.without > 0 && <p class="small muted" style={{ margin: "0 0 10px" }}><Icon n="checklist" size={14} /> {_n(rep.facts.without, "{0} book has no checklist yet: the Checklist tab of a book (or a template) says which documents it needs.", "{0} books have no checklist yet: the Checklist tab of a book (or a template) says which documents it needs.")}</p>}
         {ch && <RepChart ch={ch} />}
         <RowsTable rep={rep} onGo={onGo} />
       </> : <>
+        <div class="bxask">
+          <span class="bxaskm" dangerouslySetInnerHTML={{ __html: bxMascot() }} />
+          <input class="field" value={ask} placeholder={_t("Describe the report you need, e.g. contracts that end this year")} aria-label={_t("Describe the report you need")}
+            onInput={(e) => setAsk(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") askBindex(); }} />
+          <button class="btn" disabled={!ask.trim() || !!bx} onClick={askBindex}><Icon n="sparkle" size={16} />{_t("Make it")}</button>
+        </div>
         <div class="row wrap" style={{ marginBottom: 12 }}>
           <span class="small muted">{_t("Look in")}</span>
           {book && <button class={"btn small " + (scope === "book" ? "" : "plain")} onClick={() => setScope("book")}>{_t("This book ({0})", book.name)}</button>}
@@ -352,6 +388,20 @@ export function Reports({ compare, pickId, rerun }) {
         <p class="tiny muted" style={{ margin: "12px 0 0" }}>{_t("Reports show the rows exactly as they are written in your documents - nothing is rewritten or summarised. Double-click a row to open its page; rows new since the last time are in blue.")}</p>
       </>}
     </Dialog>
+  );
+}
+
+let bxPic = "";
+function bxMascot() { return bxPic || (bxPic = mascotSvg(34)); }
+function BindexNote({ rep, busy }) {
+  return (
+    <div class="bxnoteband">
+      <span class="bxaskm" dangerouslySetInnerHTML={{ __html: bxMascot() }} />
+      <div>
+        {rep.note ? <p>{rep.note}</p> : busy ? <p class="muted">{busy}</p> : null}
+        {(rep.notes || []).map((t, i) => <p key={i} class="small muted">{t}</p>)}
+      </div>
+    </div>
   );
 }
 

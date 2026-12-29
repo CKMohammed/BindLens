@@ -1,0 +1,358 @@
+// Bindex: the assistant of BindLens. A small round button in the corner (now and then it comes out of the logo,
+// never while you work), and a small window to ask: answers from your documents, reports, summaries, searches.
+// It reads everything here, on this computer; what it says comes with its document and page.
+import { signal } from "@preact/signals";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { books, panel, settings, narrow, view, currentFile, currentBook, toast } from "../state.js";
+import { need } from "../license.js";
+import { confirm, openMenu } from "./dialogs.jsx";
+import { goToWord } from "./Find.jsx";
+import { Icon } from "./icons.jsx";
+import { mascotSvg, movingSvg, MASCOT_CSS } from "../bindex/mascot.js";
+import { brain, detect, prepare } from "../bindex/ai.js";
+import { recent, remember, forget, forgetAll } from "../bindex/recent.js";
+import { placeOf, ensure } from "../bindex/library.js";
+import { countOf } from "../reports/out.js";
+import { REPORTS } from "../reports/run.js";
+import { _t, loc } from "../i18n.js";
+import "./bindex.css";
+
+export const bindexOpen = signal(false);
+const chat = signal([]);            // [{id, role: "me"|"bx", text, kind, busy, hits, rep, ...}]
+const scopeSel = signal("auto");    // auto | doc | book | all
+let lastPlan = null, current = null, seq = 0;
+
+// the animation's CSS, once
+if (typeof document !== "undefined" && !document.getElementById("bx-css")) {
+  const st = document.createElement("style"); st.id = "bx-css"; st.textContent = MASCOT_CSS; document.head.appendChild(st);
+}
+
+export function openBindex(text = "") {
+  bindexOpen.value = true;
+  if (text) setTimeout(() => send(text), 0);
+}
+
+const html = (s) => ({ __html: s });
+const EVERY = { "15": 15 * 60e3, "30": 30 * 60e3, "60": 60 * 60e3, day: 24 * 3600e3 };
+const ANIM_KEY = "bl-bindex-anim";
+let lastUse = Date.now();
+try { for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) addEventListener(ev, () => { lastUse = Date.now(); }, { passive: true, capture: true }); } catch (e) {}
+
+// ---- the button in the corner
+function BindexButton() {
+  const [run, setRun] = useState(false);
+  const pic = useRef(movingSvg(46));
+  useEffect(() => {
+    const play = () => {
+      const s = settings.value;
+      if (s.fast || s.bindexAnim === false || document.hidden) return;
+      const a = document.activeElement;
+      if (panel.value || Date.now() - lastUse < 4000 || (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable))) return;
+      const every = EVERY[s.bindexEvery || "30"] || EVERY["30"];
+      let last = 0;
+      try { last = +localStorage.getItem(ANIM_KEY) || 0; } catch (e) {}
+      if (Date.now() - last < every) return;
+      try { localStorage.setItem(ANIM_KEY, String(Date.now())); } catch (e) {}
+      setRun(true);
+      setTimeout(() => setRun(false), 2700);
+    };
+    const first = setTimeout(play, 6000);
+    const t = setInterval(play, 20000);
+    return () => { clearTimeout(first); clearInterval(t); };
+  }, []);
+  return (
+    <button class={"bxfab bxa" + (run ? " run" : "")} title={_t("Bindex: ask about your documents")} aria-label={_t("Open Bindex")}
+      onClick={() => { bindexOpen.value = true; }}>
+      <span dangerouslySetInnerHTML={html(pic.current)} />
+    </button>
+  );
+}
+
+// ---- sending a request
+function update(id, patch) {
+  chat.value = chat.value.map(m => m.id === id ? { ...m, ...patch } : m);
+}
+export async function send(text, { wantReport = false } = {}) {
+  text = String(text || "").trim();
+  if (!text || current) return;
+  if (!need("bindex")) return;
+  remember(text);
+  const id = "m" + (++seq);
+  chat.value = [...chat.value, { id: id + "u", role: "me", text }, { id, role: "bx", busy: _t("Thinking..."), text: "" }];
+  const ctl = new AbortController();
+  current = ctl;
+  // the window is drawn at most once a frame, however fast the words arrive
+  let pending = null, raf = 0;
+  const up = (p) => {
+    if (p.plan) { lastPlan = p.plan; const { plan, ...rest } = p; p = rest; }
+    pending = { ...(pending || {}), ...p };
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; const x = pending; pending = null; if (x) update(id, x); });
+  };
+  try {
+    const { act } = await import("../bindex/act.js");
+    await act(text, { scope: scopeSel.value, prev: lastPlan, signal: ctl.signal, up, wantReport });
+  } catch (e) {
+    if (ctl.signal.aborted) up({ stopped: true });
+    else up({ kind: "answer", text: _t("Something went wrong: {0}", e && e.message || e) });
+  } finally {
+    current = null;
+    setTimeout(() => update(id, { busy: "" }), 20);
+  }
+}
+function stop() { if (current) current.abort(); }
+
+// ---- going to the page an answer comes from
+function go(where) {
+  if (!where) return;
+  const b = books.value.find(x => x.id === (where.bookId || where.b));
+  const f = b && b.files.find(x => x.id === (where.fileId || where.f));
+  if (!b || !f) { toast(_t("That document is not in the library any more.")); return; }
+  if (narrow.value) bindexOpen.value = false;
+  goToWord(b, f, where.page ?? where.p ?? 0, String(where.q || where.word || "").slice(0, 60));
+}
+
+// ---- the words of an answer: paragraphs, bullet points, and [1] that takes you to the page
+function Rich({ text, hits = [], terms }) {
+  const lines = String(text || "").replace(/\*\*|__|^#+\s*/gm, "").split(/\n/).map(s => s.trimEnd());
+  const out = [];
+  let list = null;
+  const inline = (s, k) => s.split(/(\[\d+(?:\s*,\s*\d+)*\])/g).map((part, i) => {
+    const m = /^\[(\d+(?:\s*,\s*\d+)*)\]$/.exec(part);
+    if (!m) return part;
+    return m[1].split(/\s*,\s*/).map(nn => {
+      const h = hits[+nn - 1];
+      return h ? <button key={k + "c" + i + nn} class="bxcite" title={`${h.fn} · ${_t("page")} ${h.p + 1}`} onClick={() => go({ b: h.b, f: h.f, p: h.p, q: firstTerm(h, terms) })}>{nn}</button> : null;
+    });
+  });
+  lines.forEach((l, i) => {
+    const b = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(l);
+    if (b) { if (!list) { list = []; out.push(<ul key={"u" + i}>{list}</ul>); } list.push(<li key={i}>{inline(b[1], i)}</li>); return; }
+    list = null;
+    if (l.trim()) out.push(<p key={i}>{inline(l, i)}</p>);
+  });
+  return <div class="bxrich">{out}</div>;
+}
+const firstTerm = (h, terms) => {
+  if (!terms || !terms.length) return "";
+  const w = h.t.split(/[^\p{L}\p{N}]+/u).find(x => x.length > 3 && terms.some(t => x.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").startsWith(t)));
+  return w || "";
+};
+
+function Sources({ hits, text, terms }) {
+  if (!hits || !hits.length) return null;
+  const cited = new Set([...String(text || "").matchAll(/\[(\d+)\]/g)].map(m => +m[1]));
+  const list = (cited.size ? hits.filter((_, i) => cited.has(i + 1)) : hits.slice(0, 3));
+  const seen = new Set();
+  const uniq = list.filter(h => { const k = h.f + ":" + h.p; if (seen.has(k)) return false; seen.add(k); return true; });
+  return (
+    <div class="bxsrc">
+      {uniq.map((h, i) => (
+        <button key={i} class="bxchip" onClick={() => go({ b: h.b, f: h.f, p: h.p, q: firstTerm(h, terms) })} title={h.bn}>
+          <Icon n="file" size={13} /><span>{h.fn.replace(/\.[^.]+$/, "")}</span><small>{_t("p. {0}", h.p + 1)}</small>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function rowText(r, rep) {
+  const cols = rep.columns || [];
+  const skip = new Set([_t("Page"), _t("When")]);
+  const all = (r.cells || []).map((c, j) => ({ c: String(c ?? "").replace(/\s+/g, " ").trim(), h: cols[j] })).filter(x => x.c && !skip.has(x.h));
+  // the whole line only when the row has little else to say
+  let cells = all.filter(x => x.h !== _t("The line"));
+  if (cells.length < 3) cells = all.map(x => x.h === _t("The line") ? { ...x, c: x.c.slice(0, 80) } : x);
+  if (!cells.length) cells = (r.cells || []).map(c => ({ c: String(c ?? "").trim() })).filter(x => x.c);
+  return cells.slice(0, 3).map(x => x.c).join(" · ").slice(0, 140);
+}
+
+function ReportCard({ m }) {
+  const rep = m.rep;
+  const def = REPORTS.find(r => r.id === rep.id) || (rep.id === "mentions" ? { icon: "search" } : null);
+  const n = countOf(rep);
+  const rows = rep.rows ? (rep.id === "deadlines" ? [...rep.rows].filter(r => r.date).sort((a, b) => Math.abs(a.date - Date.now()) - Math.abs(b.date - Date.now())).slice(0, 5) : rep.rows.slice(0, 5)) : [];
+  const openFull = () => { panel.value = { type: "reports", preset: { ...rep, note: m.text || "", notes: m.notes || [] } }; if (narrow.value) bindexOpen.value = false; };
+  return (
+    <div class="bxrep">
+      <div class="bxrept"><Icon n={def?.icon || "reports"} size={16} /><b>{rep.title}</b></div>
+      <div class="bxwhere">{rep.where}</div>
+      {m.figures && m.figures.length > 0 && (
+        <div class="bxfig">{m.figures.slice(0, 3).map((f, i) => <span key={i} class={"bxf " + (f.st || "")}><b>{f.v}</b><small>{f.l}</small></span>)}</div>
+      )}
+      {m.text && <Rich text={m.text} />}
+      {(m.notes || []).map((t, i) => <p key={i} class="bxnote">{t}</p>)}
+      {rows.length > 0 && <ul class="bxrows">{rows.map((r, i) => <li key={i}><button onClick={() => go(r.go)} title={(r.cells || []).join(" · ")}>{rowText(r, rep)}</button></li>)}</ul>}
+      {rep.tables && <ul class="bxrows">{rep.tables.slice(0, 4).map((t, i) => <li key={i}><button onClick={() => go(t.go)}>{(t.name || t.title || _t("Table")) + " · " + _t("{0} rows", t.rows.length)}</button></li>)}</ul>}
+      {n > 0 && <button class="bxopen" onClick={openFull}>{_t("Open the whole report")} <small>({n.toLocaleString(loc)})</small><Icon n="right" size={15} /></button>}
+    </div>
+  );
+}
+
+function Busy({ text }) {
+  return (
+    <div class="bxbusy" role="status">
+      <span class="bxdots" aria-hidden="true"><i /><i /><i /></span><span class="bxbt">{text}</span>
+      <button class="bxstop" onClick={stop}>{_t("Stop")}</button>
+    </div>
+  );
+}
+
+function Message({ m }) {
+  if (m.role === "me") return <div class="bxu">{m.text}</div>;
+  return (
+    <div class="bxm">
+      {m.kind === "report" && m.rep ? <ReportCard m={m} /> : null}
+      {m.kind === "summary" && m.doc ? <div class="bxdoc"><Icon n="file" size={14} />{m.doc.f.name}<small>{_t("{0} pages", m.doc.pages)}</small></div> : null}
+      {m.kind !== "report" && m.text ? <Rich text={m.text} hits={m.hits} terms={m.terms} /> : null}
+      {m.extract && m.extract.length > 0 && (
+        <div class="bxext">
+          {m.extract.map((x, i) => (
+            <blockquote key={i}>{x.s}{m.hits && x.i != null && m.hits[x.i] ? <button class="bxcite" onClick={() => { const h = m.hits[x.i]; go({ b: h.b, f: h.f, p: h.p, q: firstTerm(h, m.terms) }); }}>{x.i + 1}</button> : null}</blockquote>
+          ))}
+        </div>
+      )}
+      {m.keyFacts && m.keyFacts.length > 0 && <div class="bxkf">{m.keyFacts.map((k, i) => <div key={i}><b>{k.l}</b><span>{k.v}</span></div>)}</div>}
+      {m.kind === "help" && <Help />}
+      {m.kind === "answer" || m.kind === "summary" ? <Sources hits={m.hits} text={m.text} terms={m.terms} /> : null}
+      {m.stopped && <p class="bxnote">{_t("Stopped.")}</p>}
+      {m.busy ? <Busy text={m.busy} /> : null}
+    </div>
+  );
+}
+
+const examples = () => [_t("Make a report of the deadlines in this book"), _t("Everyone with their email and phone"), _t("Summarise this document")];
+
+function Help() {
+  return (
+    <div class="bxhelp">
+      <ul>
+        <li>{_t("Answer questions about your documents, with the page each answer comes from.")}</li>
+        <li>{_t("Make reports: deadlines, people and contacts, amounts, tables, personal data... for one book or all of them, and only the dates you say.")}</li>
+        <li>{_t("Summarise the document you have open.")}</li>
+        <li>{_t("Find where a name, a word or a number is.")}</li>
+      </ul>
+      <div class="bxtry">{examples().map(e => <button key={e} onClick={() => send(e)}>{e}</button>)}</div>
+    </div>
+  );
+}
+
+// ---- what the AI of this computer is doing
+function BrainLine() {
+  const b = brain.value;
+  const pct = Math.round((b.progress || 0) * 100);
+  if (b.state === "downloading") return <div class="bxbrain"><span>{_t("Downloading the AI to this computer: {0}%", pct)}</span><span class="bxbar"><i style={{ width: pct + "%" }} /></span></div>;
+  if (b.state === "loading" || b.state === "checking") return <div class="bxbrain muted">{_t("Getting the AI ready...")}</div>;
+  if (b.state === "ready") return <div class="bxbrain on"><Icon n="sparkle" size={13} />{_t("AI on: it runs on this computer")}</div>;
+  if (b.kind === "chrome" && (b.state === "downloadable" || b.state === "idle")) return (
+    <div class="bxbrain"><span>{_t("This browser has an AI that runs on this computer.")}</span>
+      <button class="bxlink" onClick={() => prepare({ click: true })}>{_t("Turn it on")}</button></div>
+  );
+  if (b.state === "offer") return (
+    <div class="bxbrain"><span>{_t("Basic mode: I find, answer with the exact sentences and make every report.")}</span>
+      <button class="bxlink" onClick={async () => {
+        if (await confirm(_t("Add Bindex's AI to this computer?"), _t("A private AI model (about 1.2 GB) is downloaded once into this browser and runs on this computer: your documents never leave it. It needs a recent graphics card. You can take it away in Settings."), { ok: _t("Download") })) prepare({ click: true });
+      }}>{_t("Add the AI (1.2 GB)")}</button></div>
+  );
+  if (b.state === "failed") return <div class="bxbrain muted">{_t("The AI could not start here, so I work in basic mode.")}</div>;
+  return <div class="bxbrain muted">{_t("Basic mode: I find, answer with the exact sentences and make every report. With Chrome on a computer I also write the answers.")}</div>;
+}
+
+function Empty() {
+  const r = recent.value;
+  return (
+    <div class="bxempty">
+      <span class="bxbig" dangerouslySetInnerHTML={html(mascotSvg(78))} />
+      <h3>{_t("Ask about your documents")}</h3>
+      <p>{_t("I answer, make reports and summarise. Every fact comes with its document and page.")}</p>
+      {r.length > 0 ? (
+        <div class="bxrecent">
+          <div class="bxrh"><span>{_t("Recent")}</span><button class="bxlink" onClick={forgetAll}>{_t("Clear all")}</button></div>
+          {r.slice(0, 6).map(x => (
+            <div class="bxri" key={x.q}>
+              <button class="bxrq" onClick={() => send(x.q)}><Icon n="clock" size={14} /><span>{x.q}</span></button>
+              <button class="bxrx" aria-label={_t("Remove \"{0}\"", x.q)} title={_t("Remove")} onClick={() => forget(x.q)}><Icon n="close" size={14} /></button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div class="bxtry">{examples().map(e => <button key={e} onClick={() => send(e)}>{e}</button>)}</div>
+      )}
+      <BrainLine />
+    </div>
+  );
+}
+
+function scopeLabel() {
+  const s = scopeSel.value;
+  if (s === "auto") return view.value === "book" && currentBook.value ? currentBook.value.name : _t("All books");
+  return placeOf(s).label.replace(/^[^:]+:\s*/, "");
+}
+function scopeMenu(e) {
+  const b = view.value === "book" && currentBook.value, f = b && currentFile.value;
+  openMenu(e, [
+    { title: _t("Where Bindex looks") },
+    f && { label: _t("This document"), icon: "file", run: () => { scopeSel.value = "doc"; } },
+    b && { label: _t("This book ({0})", b.name), icon: "book", run: () => { scopeSel.value = "book"; } },
+    { label: _t("All books"), icon: "home", run: () => { scopeSel.value = "all"; } },
+    { label: _t("The open book, or all books"), icon: "sparkle", run: () => { scopeSel.value = "auto"; } },
+  ].filter(Boolean));
+}
+
+const IcMin = () => <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>;
+const IcUp = () => <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.5M3.8 7.5 8 3.3l4.2 4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>;
+const IcLock = () => <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2.2" y="5.2" width="7.6" height="5.6" rx="1.4" fill="currentColor" /><path d="M3.9 5.2V3.9a2.1 2.1 0 0 1 4.2 0v1.3" fill="none" stroke="currentColor" stroke-width="1.3" /></svg>;
+
+// ---- the window
+function BindexWindow() {
+  const [text, setText] = useState("");
+  const body = useRef(null), input = useRef(null);
+  const head = useRef(mascotSvg(28));
+  const msgs = chat.value;
+  const busy = msgs.some(m => m.busy);
+  useEffect(() => {
+    input.current?.focus();
+    (async () => {
+      const b = brain.value.state === "checking" ? await detect() : brain.value;
+      if ((b.kind === "chrome" && b.state === "idle") || (b.kind === "webllm" && b.state === "idle")) prepare();
+      // the index gets ready while you write: only what is already read, nothing is downloaded for it
+      try { ensure(placeOf(scopeSel.value).list, { cachedOnly: true }); } catch (e) {}
+    })();
+  }, []);
+  useEffect(() => { const el = body.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs]);
+  const submit = (e) => { e && e.preventDefault(); const t = text.trim(); if (!t || busy) return; setText(""); if (input.current) input.current.style.height = "auto"; send(t); };
+  const minimise = () => { bindexOpen.value = false; };
+  const close = () => { stop(); chat.value = []; lastPlan = null; bindexOpen.value = false; };
+  return (
+    <div class="bxwin" role="dialog" aria-label="Bindex" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); minimise(); } }}>
+      <div class="bxhead">
+        <span class="bxhm" dangerouslySetInnerHTML={html(head.current)} />
+        <b>Bindex</b>
+        <span class="grow" />
+        {msgs.length > 0 && <button class="bxib" title={_t("New conversation")} aria-label={_t("New conversation")} onClick={() => { stop(); chat.value = []; lastPlan = null; }}><Icon n="edit" size={16} /></button>}
+        <button class="bxib" title={_t("Minimise")} aria-label={_t("Minimise")} onClick={minimise}><IcMin /></button>
+        <button class="bxib" title={_t("Close")} aria-label={_t("Close")} onClick={close}><Icon n="close" size={16} /></button>
+      </div>
+      {brain.value.state === "downloading" && <span class="bxtopbar"><i style={{ width: Math.round((brain.value.progress || 0) * 100) + "%" }} /></span>}
+      <div class="bxbody" ref={body}>
+        {msgs.length ? msgs.map(m => <Message key={m.id} m={m} />) : <Empty />}
+      </div>
+      <form class="bxcomp" onSubmit={submit}>
+        <div class="bxfield">
+          <button type="button" class="bxib" title={_t("Where Bindex looks")} aria-label={_t("Where Bindex looks")} onClick={scopeMenu}><Icon n="plus" size={18} /></button>
+          <textarea ref={input} rows={1} value={text} placeholder={msgs.length ? _t("Ask a follow-up...") : _t("Ask Bindex...")} aria-label={_t("Ask Bindex")}
+            onInput={(e) => { setText(e.target.value); e.target.style.height = "auto"; e.target.style.height = Math.min(112, e.target.scrollHeight) + "px"; }}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) submit(e); }} />
+          {busy ? <button type="button" class="bxsend stop" title={_t("Stop")} aria-label={_t("Stop")} onClick={stop}><span class="bxsq" /></button>
+            : <button type="submit" class="bxsend" disabled={!text.trim()} title={_t("Send")} aria-label={_t("Send")}><IcUp /></button>}
+        </div>
+        <div class="bxfoot"><IcLock /><span>{_t("On this computer")}</span><span aria-hidden="true">·</span>
+          <button type="button" class="bxscope" onClick={scopeMenu}>{scopeLabel()}<Icon n="down" size={12} /></button></div>
+      </form>
+    </div>
+  );
+}
+
+export function Bindex() {
+  if (settings.value.bindexOff) return null;
+  return bindexOpen.value ? <BindexWindow /> : <BindexButton />;
+}
