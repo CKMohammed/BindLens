@@ -36,6 +36,8 @@ BindLens is for people and organisations that handle many documents: accounting 
 - [For nonprofits](https://bindlens.com/for/nonprofits/)
 - [Search inside every PDF in a Google Drive folder](https://bindlens.com/search-pdfs-in-google-drive/)
 - [Free tool: search inside many PDFs at once, nothing uploaded](https://bindlens.com/tools/search-multiple-pdfs/)
+- [Free tool: extract every highlight, underline and comment from PDFs, no upload, no limit; copy as notes or download Markdown/CSV](https://bindlens.com/tools/extract-pdf-highlights/)
+- [Student pages in English, Spanish, Portuguese, French, German and Italian](https://bindlens.com/for/students/)
 - [Download for Windows](https://bindlens.com/download/windows/)
 - [AZBook Reader (free)](https://bindlens.com/download/bookreader/)
 - [Privacy](https://bindlens.com/app/privacy.html)
@@ -49,3 +51,5 @@ BindLens is for people and organisations that handle many documents: accounting 
 ## Contact
 
 support@bindlens.com
+- [BindLens at a glance: key facts, prices, privacy](https://bindlens.com/about/)
+- [Guide: how to extract highlights from a PDF, 5 free ways](https://bindlens.com/guides/extract-highlights-from-pdf/)
