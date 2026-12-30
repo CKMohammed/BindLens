@@ -44,12 +44,12 @@ export async function act(text, { scope = "auto", prev = null, signal, up, wantR
     if (plan.action === "summary") return await summary(ctx);
     if (plan.action === "report" && plan.sure && !nq) return await report(ctx);
     if (nq && await values(ctx, nq)) return;
-    // Claude in the cloud: it understands the request and works with the tools of BindLens (agent.js)
+    // the AI in the cloud: it understands the request and works with the tools of BindLens (agent.js)
     if (brain.value.kind === "cloud" && brain.value.state === "ready" && !(plan.action === "report" && plan.sure)) {
       try { const { agent } = await import("./agent.js"); if (await agent(ctx)) return; }
       catch (e) {
         if (signal?.aborted || e?.name === "AbortError") return;
-        brain.value = { ...brain.value, kind: "none", state: "cloud-failed", error: String(e && e.message || e) };
+        brain.value = { ...brain.value, kind: "none", state: /free limit/.test(String(e && e.message)) ? "cloud-limit" : "cloud-failed", error: String(e && e.message || e) };
       }
     }
     if (plan.action === "report" || plan.action === "find") return await report(ctx);

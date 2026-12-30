@@ -260,17 +260,18 @@ function BrainLine() {
   const pct = Math.round((b.progress || 0) * 100);
   if (b.state === "downloading") return <div class="bxbrain"><span>{_t("Downloading the AI to this computer: {0}%", pct)}</span><span class="bxbar"><i style={{ width: pct + "%" }} /></span></div>;
   if (b.state === "loading" || b.state === "checking") return <div class="bxbrain muted">{_t("Getting the AI ready...")}</div>;
-  if (b.state === "ready" && b.kind === "cloud") return <div class="bxbrain on"><Icon n="sparkle" size={13} />{_t("Claude on, in the cloud: only your question and the passages it needs are sent.")}</div>;
+  if (b.state === "ready" && b.kind === "cloud") return <div class="bxbrain on"><Icon n="sparkle" size={13} />{_t("AI on, in the cloud (free): only your question and the passages it needs are sent.")}</div>;
   if (b.state === "ready") return <div class="bxbrain on"><Icon n="sparkle" size={13} />{_t("AI on: it runs on this computer")}</div>;
   if (b.state === "cloud-offer") return (
-    <div class="bxbrain"><span>{_t("Basic mode. Bindex understands much more with Claude in the cloud.")}</span>
+    <div class="bxbrain"><span>{_t("Basic mode. Bindex understands much more with the free AI in the cloud.")}</span>
       <button class="bxlink" onClick={async () => {
-        const yes = await confirm(_t("Use Claude in the cloud?"), _t("This device has no AI of its own. Bindex can ask Claude (Anthropic) to understand your questions and answer like an assistant. Only your question and the passages of your documents it needs are sent, through BindLens's helper; BindLens keeps nothing, and Anthropic does not use them to train its models. You can turn it off in Settings."), { ok: _t("Use Claude") });
+        const yes = await confirm(_t("Use the free AI in the cloud?"), _t("This device has no AI of its own. Bindex can use a free AI in the cloud (open models run by Cloudflare) to understand your questions and answer like an assistant. Only your question and the passages of your documents it needs are sent, through BindLens's helper; nothing is kept, and Cloudflare does not use them to train models. You can turn it off in Settings."), { ok: _t("Turn it on") });
         if (yes) allowCloud(true);
-      }}>{_t("Turn on Claude")}</button></div>
+      }}>{_t("Turn on the AI")}</button></div>
   );
+  if (b.state === "cloud-limit") return <div class="bxbrain muted">{_t("Today's free AI is used up, so I work in basic mode until tomorrow.")}</div>;
   if (b.state === "cloud-failed") return (
-    <div class="bxbrain muted"><span>{_t("Claude in the cloud did not answer, so I work in basic mode.")}</span>
+    <div class="bxbrain muted"><span>{_t("The AI in the cloud did not answer, so I work in basic mode.")}</span>
       <button class="bxlink" onClick={() => detect()}>{_t("Try again")}</button></div>
   );
   if (b.kind === "chrome" && (b.state === "downloadable" || b.state === "idle")) return (
@@ -383,7 +384,7 @@ function BindexWindow() {
           {busy ? <button type="button" class="bxsend stop" title={_t("Stop")} aria-label={_t("Stop")} onClick={stop}><span class="bxsq" /></button>
             : <button type="submit" class="bxsend" disabled={!text.trim()} title={_t("Send")} aria-label={_t("Send")}><IcUp /></button>}
         </div>
-        <div class="bxfoot"><IcLock /><span>{brain.value.kind === "cloud" && brain.value.state === "ready" ? _t("With Claude in the cloud") : _t("On this computer")}</span><span aria-hidden="true">·</span>
+        <div class="bxfoot"><IcLock /><span>{brain.value.kind === "cloud" && brain.value.state === "ready" ? _t("With the AI in the cloud") : _t("On this computer")}</span><span aria-hidden="true">·</span>
           <button type="button" class="bxscope" onClick={scopeMenu}>{scopeLabel()}<Icon n="down" size={12} /></button></div>
       </form>
     </div>

@@ -204,7 +204,7 @@ export async function makePlan(text, { prev = null, signal, wantReport = false }
   const b = brain.value;
   // a plain question goes straight to the answer: the AI planner is only for requests the rules could not place
   const plainQuestion = r.action === "answer" && r.report === "none" && (QUESTION.test(fold(text)) || /\?\s*$/.test(text));
-  // with Claude in the cloud there is no planner: Claude itself understands the request (agent.js)
+  // with the AI in the cloud there is no planner: the AI itself understands the request (agent.js)
   if (r.sure || plainQuestion || b.state !== "ready" || b.kind === "cloud") return finish(r, text);
   try {
     const ai = await askJSON(plannerPrompt(text, prev), SCHEMA, { signal, timeout: 5000 });

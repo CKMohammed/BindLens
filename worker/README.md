@@ -22,19 +22,20 @@ Cloudflare does not add it, add it by hand: the Worker → *Settings* → *Domai
 
 Optional: `DODO_TEST_KEY` (a Test-mode API key) for the test shop (`?shoptest=1`).
 
-### Bindex in the cloud (optional)
+### Bindex in the cloud (free)
 
-On a device without an AI of its own (phones, most office PCs), Bindex can ask a cloud AI, only when the person allows
-it: it sends the question and the passages of their documents that Bindex picked (a whole document only when they ask
-to summarise or read it), and nothing is kept here.
+On a device without an AI of its own (phones, most office PCs), Bindex can use an AI in the cloud, only when the person
+allows it: it sends the question and the passages of their documents that Bindex picked (a whole document only when they
+ask to summarise or read it), and nothing is kept here.
 
-1. **Anthropic**: the Claude Console (platform.claude.com) → *API Keys* → *Create key*. Add a little credit (Billing).
-   Claude Haiku 5.5 costs $0.10 per million tokens read and $0.50 per million written: a question with its passages
-   is about 5,000-20,000 tokens, so roughly $0.001-0.003 each.
-2. The Worker → *Settings* → *Variables and Secrets* → *Add* → type **Secret**, name `ANTHROPIC_API_KEY`, value: the
-   key → *Deploy*.
-3. Check: `https://api.bindlens.com/health` says `"bindex":true`.
+It uses **Workers AI** (open models run by Cloudflare: Gemma 4 26B, and GLM 4.7 Flash if that one fails), through the
+`[ai]` binding in `wrangler.toml`: no key, nothing to set. It is free up to 10,000 Neurons a day (about 100 questions);
+past that Workers AI refuses, the helper answers `"free limit"` and Bindex works in basic mode until 01:00 (Madrid).
+**Stay on the Workers Free plan** and nothing is ever charged. Check: `https://api.bindlens.com/health` says
+`"bindex":true`.
+
+Optional, paid: Claude instead - a secret `ANTHROPIC_API_KEY` and a variable `BINDEX_PROVIDER` = `claude`.
 
 `POST /bindex` `{provider, token}` or `{key, key_id}`, and `{system, messages, tools?, tool_choice?, max_tokens?}` →
-Claude's answer as it comes (server-sent events). Only BindLens users, at most 150 calls an hour each; the model is
-chosen here (`BINDEX_MODEL` can change it), never by the page.
+the answer as server-sent events (in Claude's shape, whatever the model). Only BindLens users, at most 60 calls an hour
+and 150 a day each; the model is chosen here (`BINDEX_MODEL` can change it), never by the page.

@@ -1,6 +1,6 @@
-// Bindex with Claude (in the cloud, only when the person allowed it): Claude understands the request and works like an
-// assistant - it searches the documents, reads pages, counts values and makes reports with BindLens's own tools, as many
-// times as it needs, and then answers with where each fact comes from. The tools run here, in the browser: Claude only
+// Bindex with the AI in the cloud (free, only when the person allowed it): the AI understands the request and works like
+// an assistant - it searches the documents, reads pages, counts values and makes reports with BindLens's own tools, as
+// many times as it needs, and then answers with where each fact comes from. The tools run here, in the browser: the AI only
 // sees what they return (the passages, the counted values, the facts of a report), never a whole library.
 import { cloudCall } from "./ai.js";
 import { placeOf, ensure, readRest, search, pagesOf, numbersIn } from "./library.js";
@@ -28,8 +28,8 @@ const TOOLS = [
 function system(place) {
   const today = new Date().toISOString().slice(0, 10);
   const books = placeOf("all").list.map(b => `${b.name} (${b.files.length})`).slice(0, 30).join("; ");
-  return `You are Bindex, the assistant inside BindLens, an app where a person keeps their documents (PDF, Word, Excel, scans) in "books". You are Claude, made by Anthropic, working for this person inside BindLens.
-Be like Claude at its best: understand what they really mean (typos, slang, short follow-ups, either language), think it through, and give a direct, useful answer.
+  return `You are Bindex, the assistant inside BindLens, an app where a person keeps their documents (PDF, Word, Excel, scans) in "books".
+Be a thoughtful, capable assistant: understand what they really mean (typos, slang, short follow-ups, either language), think it through, and give a direct, useful answer.
 Today is ${today}. Where they are looking: ${place.label}. Their books: ${books || "none"}.
 How to work:
 - Use the tools to look in their documents before answering anything about them. Search more than once when needed, with other words, synonyms or the other language (documents may be in Spanish or English).
@@ -47,7 +47,7 @@ const shortName = (s) => String(s || "").replace(/\.[^.]+$/, "");
 export async function agent(ctx) {
   const { text, signal, up, history } = ctx;
   const place = ctx.place;
-  const hits = [];                 // every passage Claude saw, numbered for the citations
+  const hits = [];                 // every passage the AI saw, numbered for the citations
   let rep = null, figures = null, notes = [];
   const cite = (h, t) => { hits.push({ ...h, t }); return hits.length; };
   const readAll = async (pl) => {
@@ -61,7 +61,7 @@ export async function agent(ctx) {
       up({ busy: S("Searching: {0}", query.slice(0, 60)) });
       await readAll(pl);
       const q = [{ t: query, w: 1.2 }, ...otherNames(query).map(t => ({ t, w: 0.6 }))];
-      const res = await search(pl.list, { q, phrases: /\s/.test(query) ? [query] : [], k: 8, perFile: 3 });
+      const res = await search(pl.list, { q, phrases: /\s/.test(query) ? [query] : [], k: 6, perFile: 3 });
       if (!res.hits.length) return `No passage about "${query}" in ${pl.label}.`;
       return res.hits.map(h => `[${cite(h, h.t)}] (${h.fn}, page ${h.p + 1}, book ${h.bn})\n${h.t.replace(/<\/?passages>/gi, "")}`).join("\n\n");
     },
@@ -78,8 +78,8 @@ export async function agent(ctx) {
       for (let p = a - 1; p < b; p++) {
         const t = (pages[p] || "").trim();
         if (!t) continue;
-        const piece = t.slice(0, 6000);
-        if (used + piece.length > 40000) { out += `\n(Stopped at page ${p}: ask for pages ${p + 1}-${b} to read on.)`; break; }
+        const piece = t.slice(0, 4000);
+        if (used + piece.length > 20000) { out += `\n(Stopped at page ${p}: ask for pages ${p + 1}-${b} to read on.)`; break; }
         out += `\n[${cite({ f: found.f.id, b: found.b.id, fn: found.f.name, bn: found.b.name, p }, piece)}] page ${p + 1}:\n${piece}\n`;
         used += piece.length;
       }
@@ -98,7 +98,7 @@ export async function agent(ctx) {
       const lines = [`Values considered: ${r.considered}. ${q.op ? `Matching the condition: ${r.n} (in ${r.docs} documents).` : ""}`,
         f ? `Of ${q.op ? "the matching ones" : "all"}: count ${f.n}, sum ${+f.sum.toFixed(4)}, average ${+f.avg.toFixed(4)}, highest ${f.max}, lowest ${f.min}.` : "None match.",
         r.allMax ? `Highest of all: ${r.allMax.v}; lowest of all: ${r.allMin.v}.` : ""];
-      const show = r.list.slice(0, 40);
+      const show = r.list.slice(0, 25);
       for (const x of show) lines.push(`[${cite(x, x.line)}] ${x.v} - "${x.line.slice(0, 160)}" (${x.fn}, page ${x.p + 1})`);
       if (r.list.length > show.length) lines.push(`(${r.list.length - show.length} more not shown.)`);
       return lines.join("\n");
@@ -122,8 +122,8 @@ export async function agent(ctx) {
       const n = countOf(rep);
       const cols = rep.columns || [];
       const lines = [`Report: ${rep.title}. Rows: ${n} in ${docsOf(rep)} documents.`, ...figures.map(f => `${f.l}: ${f.v}`), `Columns: ${cols.join(" | ")}`];
-      for (const x of (rep.rows || []).slice(0, 25)) lines.push("- " + x.cells.map(c => String(c ?? "").replace(/\s+/g, " ").slice(0, 80)).join(" | "));
-      if ((rep.rows || []).length > 25) lines.push(`(${rep.rows.length - 25} more rows in the report the person sees.)`);
+      for (const x of (rep.rows || []).slice(0, 20)) lines.push("- " + x.cells.map(c => String(c ?? "").replace(/\s+/g, " ").slice(0, 80)).join(" | "));
+      if ((rep.rows || []).length > 20) lines.push(`(${rep.rows.length - 20} more rows in the report the person sees.)`);
       return lines.join("\n");
     },
     async list_documents({ where: w }) {
@@ -136,11 +136,11 @@ export async function agent(ctx) {
   const messages = [{ role: "user", content: first }];
   let out = "";
   const show = (s) => up({ kind: rep ? "report" : "answer", rep, figures, notes, hits: [...hits], text: s, extract: [] });
-  for (let round = 0; round < 6; round++) {
+  for (let round = 0; round < 4; round++) {
     if (signal?.aborted) return;
-    const last = round === 5;
+    const last = round === 3;
     up({ busy: S("Thinking...") });
-    const r = await cloudCall({ system: system(place), messages, tools: TOOLS, tool_choice: last ? { type: "none" } : { type: "auto" }, max_tokens: 1200, signal,
+    const r = await cloudCall({ system: system(place), messages, tools: TOOLS, tool_choice: last ? { type: "none" } : { type: "auto" }, max_tokens: 900, signal,
       onText: (s) => { up({ busy: "" }); show(s); } });
     out = r.text || out;
     const calls = r.content.filter(c => c.type === "tool_use");
@@ -150,7 +150,7 @@ export async function agent(ctx) {
     for (const c of calls) {
       let res;
       try { res = run[c.name] ? await run[c.name](c.input || {}) : "Unknown tool."; } catch (e) { res = "The tool failed: " + (e && e.message || e); }
-      results.push({ type: "tool_result", tool_use_id: c.id, content: String(res).slice(0, 60000) });
+      results.push({ type: "tool_result", tool_use_id: c.id, content: String(res).slice(0, 24000) });
     }
     messages.push({ role: "user", content: results });
   }

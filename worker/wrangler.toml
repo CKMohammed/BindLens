@@ -1,6 +1,6 @@
 # BindLens Pro helper on Cloudflare Workers (see README.md). Secrets (set in Cloudflare, never here):
 #   DODO_API_KEY  - Dodo Payments live API key        DODO_TEST_KEY - optional, the test-mode key
-#   ANTHROPIC_API_KEY - for Bindex in the cloud (only used when a device has no AI of its own and the person allowed it)
+# Bindex in the cloud uses Workers AI (below): free, no key needed. Optional, paid: ANTHROPIC_API_KEY + BINDEX_PROVIDER = "claude".
 name = "bindlens-api"
 main = "src/index.js"
 compatibility_date = "2025-09-01"
@@ -9,3 +9,7 @@ routes = [ { pattern = "api.bindlens.com", custom_domain = true } ]
 
 [vars]
 GOOGLE_CLIENT_ID = "537962235577-p6sgr9cnbqvvv0v75a7jbpla1op629n7.apps.googleusercontent.com"
+
+# Workers AI for Bindex in the cloud (free: 10,000 Neurons a day; on the Workers Free plan nothing is ever charged)
+[ai]
+binding = "AI"

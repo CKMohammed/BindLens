@@ -2,8 +2,9 @@
 // 1. The model built into Chrome (Gemini Nano, Prompt API), when the computer can run it: nothing to install.
 // 2. Otherwise, if the person chooses it: a private model downloaded once into this browser (WebLLM, WebGPU),
 //    running in its own worker.
-// 3. On a device without either (phones, most office PCs), and only if the person allows it: Claude in the cloud,
-//    through BindLens's own helper - only the question and the passages Bindex picked are sent; nothing is kept.
+// 3. On a device without either (phones, most office PCs), and only if the person allows it: a free AI in the cloud
+//    (open models on Cloudflare Workers AI), through BindLens's own helper - only the question and the passages Bindex
+//    picked are sent; nothing is kept. When the day's free share is used up, Bindex works without it until the next day.
 // 4. Without any, Bindex still works: its rules and its index answer, count, search and make every report.
 import { signal } from "@preact/signals";
 import { isEs } from "../i18n.js";
@@ -31,7 +32,7 @@ const desktop = () => typeof navigator !== "undefined" && !/Android|iPhone|iPad|
 export const canDownloadModel = () => typeof navigator !== "undefined" && !!navigator.gpu && desktop();
 export const modelChosen = () => { try { return localStorage.getItem(WL_KEY) === "1"; } catch (e) { return false; } };
 
-// ---- Claude in the cloud
+// ---- the AI in the cloud
 let cloudUp = null;                       // the helper can answer (asked once)
 export function cloudOn() { return settings.value.bindexCloud === true; }
 export const cloudAsked = () => settings.value.bindexCloud === true || settings.value.bindexCloud === false;
@@ -64,7 +65,7 @@ export async function detect() {
 }
 try { let was = !!(store.value && store.value.token); store.subscribe((v) => { const now = !!(v && v.token); if (now !== was) { was = now; detect(); } }); } catch (e) {}
 
-// one call to Claude: its events as they come; returns the whole message {content, stop}
+// one call to the AI in the cloud: its events as they come (in Claude's shape); returns the whole message {content, stop}
 export async function cloudCall({ system = SYSTEM, messages, tools, tool_choice, max_tokens = 700, signal, onText }) {
   const proof = helperProof();
   if (!proof) throw new Error("sign in");

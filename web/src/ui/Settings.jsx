@@ -193,10 +193,10 @@ export function Settings() {
         {modelChosen() && <button class="btn plain small" onClick={async () => { await forgetModel(); toast(_t("Bindex's AI is no longer in this browser.")); }}>{_t("Take Bindex's AI away from this browser")}</button>}
       </div>
       <div class="row wrap" style={{ gap: 18, marginTop: 8 }}>
-        <label class="chk" title={_t("When this device has no AI of its own, Bindex asks Claude (Anthropic): it sends only your question and the passages it needs. BindLens keeps nothing.")}><input type="checkbox" checked={settings.value.bindexCloud === true} onChange={(e) => { setSetting("bindexCloud", e.target.checked); import("../bindex/ai.js").then(a => a.detect()); }} />{_t("Claude in the cloud")}</label>
-        {settings.value.bindexCloud === true && <label class="chk"><input type="checkbox" checked={settings.value.bindexCloudFirst === true} onChange={(e) => { setSetting("bindexCloudFirst", e.target.checked); import("../bindex/ai.js").then(a => a.detect()); }} />{_t("Use Claude even when this computer has its own AI")}</label>}
+        <label class="chk" title={_t("When this device has no AI of its own, Bindex uses a free AI in the cloud (Cloudflare): it sends only your question and the passages it needs. Nothing is kept.")}><input type="checkbox" checked={settings.value.bindexCloud === true} onChange={(e) => { setSetting("bindexCloud", e.target.checked); import("../bindex/ai.js").then(a => a.detect()); }} />{_t("Free AI in the cloud")}</label>
+        {settings.value.bindexCloud === true && <label class="chk"><input type="checkbox" checked={settings.value.bindexCloudFirst === true} onChange={(e) => { setSetting("bindexCloudFirst", e.target.checked); import("../bindex/ai.js").then(a => a.detect()); }} />{_t("Use it even when this computer has its own AI")}</label>}
       </div>
-      <p class="muted small" style={{ margin: "4px 0 0" }}>{_t("When this device has no AI of its own, Bindex asks Claude (Anthropic): it sends only your question and the passages it needs. BindLens keeps nothing.")}</p>
+      <p class="muted small" style={{ margin: "4px 0 0" }}>{_t("When this device has no AI of its own, Bindex uses a free AI in the cloud (Cloudflare): it sends only your question and the passages it needs. Nothing is kept.")}</p>
       </>}
       {g === "inst" && <Colours />}
       {g === "privacy" && <>
