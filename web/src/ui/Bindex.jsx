@@ -212,6 +212,91 @@ function copyAnswer(m) {
   navigator.clipboard?.writeText(lines.filter(Boolean).join("\n")).then(() => toast(_t("Copied.")), () => {});
 }
 
+// ---- 1.0: what Bindex did (skills.js): marks it can take away, a reminder, two documents compared, a test, its memory
+function MarkedCard({ c }) {
+  const [gone, setGone] = useState(false);
+  const h = c.hits && c.hits[0];
+  return (
+    <div class="bxcard">
+      <div class="bxch"><Icon n="highlighter" size={15} /><b>{_t("{0} marks", c.count || 0)}</b><span class="grow" />
+        {h && h.f && <button class="bxmini" onClick={() => go({ b: h.b, f: h.f, p: h.p })}><Icon n="right" size={13} />{_t("See them")}</button>}
+        {c.markId && !gone && <button class="bxmini" onClick={async () => { const { unmark } = await import("../bindex/skills.js"); const n = await unmark(c.markId); setGone(true); toast(_t("{0} marks taken away.", n)); }}><Icon n="undo" size={13} />{_t("Take them away")}</button>}
+        {gone && <span class="bxmini">{_t("Taken away")}</span>}
+      </div>
+    </div>
+  );
+}
+function TaskCard({ c }) {
+  const t = c.task || {};
+  let when = "";
+  try { when = t.due ? new Date(t.due + "T00:00").toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "long", year: "numeric" }) : _t("No date"); } catch (e) {}
+  return (
+    <div class="bxcard">
+      <div class="bxch"><Icon n="calendar" size={15} /><b>{t.text}</b></div>
+      <div class="bxcs">{when}{t.file ? " · " + t.file + (t.page != null ? " · " + _t("p. {0}", t.page + 1) : "") : ""}</div>
+      <div class="bxacts"><button class="bxmini" onClick={() => { panel.value = { type: "tasks" }; }}><Icon n="task" size={13} />{_t("My tasks")}</button></div>
+    </div>
+  );
+}
+function CompareCard({ c }) {
+  const [all, setAll] = useState(false);
+  const rows = all ? c.changes : c.changes.slice(0, 12);
+  const lab = { changed: _t("Changed"), added: _t("Added"), removed: _t("Taken out") };
+  const at = (d, x) => <button class="bxcite" title={d.fn} onClick={() => go({ b: d.b, f: d.f, p: x.p })}>{_t("p. {0}", x.p + 1)}</button>;
+  return (
+    <div class="bxcard">
+      <div class="bxch"><Icon n="file" size={15} /><b class="ellipsis">{c.a.fn}</b><span class="bxarr">→</span><b class="ellipsis">{c.b.fn}</b></div>
+      {rows.map((r, i) => (
+        <div key={i} class={"bxdiff " + r.type}>
+          <span class="bxbadge">{lab[r.type]}</span>
+          {r.type !== "added" && <div class="bxold">{r.a.s} {at(c.a, r.a)}</div>}
+          {r.type !== "removed" && <div class="bxnew">{r.b.s} {at(c.b, r.b)}</div>}
+        </div>
+      ))}
+      {(c.changes.length > 12 && !all) && <button class="bxmini" onClick={() => setAll(true)}>{_t("Show all ({0})", c.changes.length + (c.more || 0))}</button>}
+    </div>
+  );
+}
+function QuizCard({ c }) {
+  const [pick, setPick] = useState({});
+  const qs = c.quiz || [];
+  const done = Object.keys(pick).length;
+  const right = qs.filter((q, i) => pick[i] === q.answer).length;
+  return (
+    <div class="bxcard bxquiz">
+      {qs.map((q, i) => (
+        <div key={i} class="bxq">
+          <p class="bxqq"><b>{i + 1}.</b> {q.q}</p>
+          <div class="bxopts">{q.options.map((o, k) => {
+            const chosen = pick[i] === k, shown = pick[i] != null;
+            return <button key={k} disabled={shown} class={"bxopt" + (shown && k === q.answer ? " ok" : "") + (chosen && k !== q.answer ? " bad" : "")} onClick={() => setPick({ ...pick, [i]: k })}>{o}</button>;
+          })}</div>
+          {pick[i] != null && <p class="bxwhy">{pick[i] === q.answer ? _t("Right.") : _t("Not quite.")} {q.why}{q.at && <> <button class="bxcite" title={q.at.fn} onClick={() => go({ b: q.at.b, f: q.at.f, p: q.at.p })}>{_t("p. {0}", q.at.p + 1)}</button></>}</p>}
+        </div>
+      ))}
+      <div class="bxacts">{done === qs.length && qs.length ? <b class="bxscore">{_t("{0} of {1} right", right, qs.length)}</b> : <span class="bxcs">{_t("{0} of {1} answered", done, qs.length)}</span>}
+        <span class="grow" />{done > 0 && <button class="bxmini" onClick={() => setPick({})}><Icon n="undo" size={13} />{_t("Again")}</button>}</div>
+    </div>
+  );
+}
+function MemoryCard({ c }) {
+  const [notes, setNotes] = useState(c.notes || []);
+  if (!notes.length) return null;
+  return (
+    <div class="bxcard">
+      {notes.map(n => (
+        <div class="bxmem" key={n.id}><Icon n="sparkle" size={13} /><span>{n.text}</span>
+          <button class="bxrx" aria-label={_t("Forget it")} title={_t("Forget it")} onClick={async () => { const { dropMemory } = await import("../bindex/skills.js"); dropMemory(n.id); setNotes(notes.filter(x => x.id !== n.id)); }}><Icon n="close" size={13} /></button></div>
+      ))}
+    </div>
+  );
+}
+const CARDS = { marked: MarkedCard, task: TaskCard, compare: CompareCard, quiz: QuizCard, memory: MemoryCard };
+function Cards({ m }) {
+  const list = [CARDS[m.kind] ? m : null, ...(m.cards || [])].filter(Boolean);
+  return list.map((c, i) => { const C = CARDS[c.kind]; return C ? <C key={i} c={c} /> : null; });
+}
+
 function Message({ m }) {
   if (m.role === "me") return <div class="bxu">{m.text}</div>;
   return (
@@ -227,6 +312,8 @@ function Message({ m }) {
         </div>
       )}
       {m.keyFacts && m.keyFacts.length > 0 && <div class="bxkf">{m.keyFacts.map((k, i) => <div key={i}><b>{k.l}</b><span>{k.v}</span></div>)}</div>}
+      <Cards m={m} />
+      {m.warn ? <p class="bxwarn" role="note"><Icon n="info" size={13} />{m.warn}</p> : null}
       {m.kind === "help" && <Help />}
       {m.kind === "answer" || m.kind === "summary" ? <Sources hits={m.hits} text={m.text} terms={m.terms} /> : null}
       {m.stopped && <p class="bxnote">{_t("Stopped.")}</p>}
@@ -316,7 +403,8 @@ function Empty() {
 function scopeLabel() {
   const s = scopeSel.value;
   if (s === "auto") return view.value === "book" && currentBook.value ? currentBook.value.name : _t("All books");
-  return placeOf(s).label.replace(/^[^:]+:\s*/, "");
+  const pl = placeOf(s);
+  return pl.kind === "all" ? _t("All books") : pl.label.replace(/^[^:]+:\s*/, "");
 }
 function scopeMenu(e) {
   const b = view.value === "book" && currentBook.value, f = b && currentFile.value;

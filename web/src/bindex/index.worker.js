@@ -22,9 +22,12 @@ function add(docs) {
     nameOf.set(d.f, new Set(terms(String(d.fn || "").replace(/\.[^.]+$/, ""))));
     pagesOfKey.set(d.k, { f: d.f, b: d.b, fn: d.fn, pages: d.pages.map(x => x.text || "") });
     const ids = [];
+    // 1.0: the words of the document's name and of its book count as words of its first passage, so a word that is only
+    // in the name ("Invoice 4502 - Cleaning") still finds the document
+    const title = terms(String(d.fn || "").replace(/\.[^.]+$/, "") + " " + (d.bn || ""));
     for (const page of d.pages) {
       for (const t of passagesOf(page.text)) {
-        const ws = terms(t);
+        const ws = ids.length ? terms(t) : [...title, ...terms(t)];
         if (!ws.length) continue;
         const pid = P.length;
         P.push({ k: d.k, f: d.f, b: d.b, fn: d.fn, bn: d.bn, p: page.p, t, n: ws.length });

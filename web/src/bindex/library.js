@@ -1,5 +1,6 @@
 // The library as Bindex reads it: the words of every page, put in its index (in a worker) the first time,
 // and the places to look (this document, this book, all books).
+import { S } from "./say.js";
 import { wordsOf, onDocChange } from "../docs.js";
 import { books, currentBook, currentFile, view, openBooks } from "../state.js";
 import { isPaged } from "../util.js";
@@ -28,10 +29,10 @@ const readable = (f) => isPaged(f.kind) && f.kind !== "image" && (!f.size || f.s
 export function placeOf(kind = "auto") {
   const b = currentBook.value, f = currentFile.value;
   const inBook = view.value === "book" && b;
-  if (kind === "doc" && inBook && f) return { kind: "doc", list: [{ ...b, files: [f] }], label: _t("Document: {0}", f.name) };
-  if ((kind === "book" || kind === "doc" || kind === "auto") && inBook) return { kind: "book", list: [b], label: _t("Book: {0}", b.name) };
+  if (kind === "doc" && inBook && f) return { kind: "doc", list: [{ ...b, files: [f] }], label: S("Document: {0}", f.name) };
+  if ((kind === "book" || kind === "doc" || kind === "auto") && inBook) return { kind: "book", list: [b], label: S("Book: {0}", b.name) };
   const list = openBooks();
-  return { kind: "all", list, label: list.length < books.value.length ? _t("All books (not the {0} locked)", books.value.length - list.length) : _t("All books") };
+  return { kind: "all", list, label: list.length < books.value.length ? S("All books (not the {0} locked)", books.value.length - list.length) : S("All books") };
 }
 
 // put in the index what is not there yet; first what is already read (instant), then the rest one by one

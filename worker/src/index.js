@@ -125,7 +125,10 @@ async function byKey(api, key, keyId) {
 // Free: Workers AI (open models run by Cloudflare), within its free 10,000 Neurons a day - past that it says "free limit"
 // and Bindex works without it until the next day (on the Workers Free plan nothing is ever charged).
 // Only BindLens users (their Google / Microsoft sign-in, or their licence key) can ask.
-const BX_MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/zai-org/glm-4.7-flash"];
+// 1.0: the best answers for the fewest Neurons (9,091 in / 27,273 out per million tokens), then two cheap ones if it is busy
+const BX_MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/qwen/qwen3-30b-a3b-fp8", "@cf/zai-org/glm-4.7-flash"];
+const RERANKERS = ["@cf/baai/bge-reranker-v2-m3", "@cf/baai/bge-reranker-base"];
+const EMBEDDERS = ["@cf/google/embeddinggemma-2", "@cf/baai/bge-m3"];
 const who = new Map();     // proof -> {id, at}: so a question does not ask Google (or Dodo) every time
 const per = new Map();     // user -> times of their last calls
 async function bxWho(env, body) {
@@ -219,6 +222,109 @@ async function freeAI(env, req) {
   throw last || new Error("ai did not answer");
 }
 
+// 1.0: an answer without tools comes word by word (the model's stream, turned into the same events as above)
+async function streamAI(env, req) {
+  const messages = toChat(req.system, req.messages);
+  const models = env.BINDEX_MODEL ? [env.BINDEX_MODEL, ...BX_MODELS] : BX_MODELS;
+  let last = null;
+  for (const model of models) {
+    let src;
+    try { src = await env.AI.run(model, { messages, max_tokens: req.max_tokens, temperature: 0.2, stream: true }); }
+    catch (e) {
+      last = e;
+      if (/neuron|quota|limit|3036|4006|daily/i.test(String(e && e.message || e))) { const x = new Error("free limit"); x.limit = true; throw x; }
+      continue;
+    }
+    if (!src || typeof src.getReader !== "function") { last = new Error("no stream"); continue; }
+    const enc = new TextEncoder(), dec = new TextDecoder();
+    const ev = (type, data) => enc.encode("event: " + type + "\ndata: " + JSON.stringify({ type, ...data }) + "\n\n");
+    let buf = "", think = false, started = false;
+    const out = new ReadableStream({
+      async start(ctl) {
+        ctl.enqueue(ev("message_start", { message: { role: "assistant", content: [] } }));
+        const emit = (t) => {
+          // reasoning written as <think>...</think> is not shown
+          let s = "";
+          for (let i = 0; i < t.length; i++) {
+            if (!think && t.startsWith("<think>", i)) { think = true; i += 6; continue; }
+            if (think && t.startsWith("</think>", i)) { think = false; i += 7; continue; }
+            if (!think) s += t[i];
+          }
+          if (!s) return;
+          if (!started) { started = true; ctl.enqueue(ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } })); }
+          ctl.enqueue(ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: s } }));
+        };
+        const rd = src.getReader();
+        try {
+          for (;;) {
+            const { value, done } = await rd.read();
+            if (done) break;
+            buf += typeof value === "string" ? value : dec.decode(value, { stream: true });
+            let i;
+            while ((i = buf.indexOf("\n")) >= 0) {
+              const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+              if (!line.startsWith("data:")) continue;
+              const d = line.slice(5).trim();
+              if (!d || d === "[DONE]") continue;
+              let j; try { j = JSON.parse(d); } catch (e) { continue; }
+              const t = (j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content) || (typeof j.response === "string" ? j.response : "");
+              if (t) emit(t);
+            }
+          }
+        } catch (e) {}
+        if (!started) { ctl.enqueue(ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } })); }
+        ctl.enqueue(ev("content_block_stop", { index: 0 }));
+        ctl.enqueue(ev("message_delta", { delta: { stop_reason: "end_turn" } }));
+        ctl.enqueue(ev("message_stop", {}));
+        ctl.close();
+      },
+    });
+    return out;
+  }
+  throw last || new Error("ai did not answer");
+}
+
+// 1.0: how well each passage answers the question, by meaning (a reranker, or else embeddings) - very cheap in Neurons
+async function scores(env, query, docs) {
+  for (const model of RERANKERS) {
+    try {
+      const r = await env.AI.run(model, { query, contexts: docs.map(text => ({ text })), top_k: docs.length });
+      const list = r && (r.response || r.data || r.result);
+      if (Array.isArray(list) && list.length) {
+        const out = new Array(docs.length).fill(0);
+        for (const x of list) { const i = x.id ?? x.index; if (Number.isInteger(i) && i < docs.length) out[i] = +x.score || 0; }
+        return out;
+      }
+    } catch (e) { if (/neuron|quota|limit|3036|4006|daily/i.test(String(e && e.message || e))) throw Object.assign(new Error("free limit"), { limit: true }); }
+  }
+  for (const model of EMBEDDERS) {
+    try {
+      const r = await env.AI.run(model, { text: [query, ...docs] });
+      const v = r && (r.data || r.embeddings);
+      if (!Array.isArray(v) || v.length !== docs.length + 1) continue;
+      const norm = (a) => Math.sqrt(a.reduce((s, x) => s + x * x, 0)) || 1;
+      const q = v[0], nq = norm(q);
+      return v.slice(1).map(a => { let d = 0; for (let i = 0; i < a.length; i++) d += a[i] * q[i]; return d / (norm(a) * nq); });
+    } catch (e) { if (/neuron|quota|limit|3036|4006|daily/i.test(String(e && e.message || e))) throw Object.assign(new Error("free limit"), { limit: true }); }
+  }
+  return null;
+}
+const rr = new Map();      // user -> reranks in the last hour (cheap, but not without end)
+async function bindexRerank(env, body, origin) {
+  if (!env.AI) return json({ error: "not ready" }, 503, origin);
+  const id = await bxWho(env, body);
+  if (!id) return json({ error: "sign in again" }, 401, origin);
+  const now = Date.now(), w = (rr.get(id) || []).filter(t => now - t < 3600000); w.push(now); rr.set(id, w); if (rr.size > 5000) rr.clear();
+  if (w.length > 120) return json({ error: "slow down" }, 429, origin);
+  const query = String(body.query || "").slice(0, 600);
+  const docs = (Array.isArray(body.docs) ? body.docs : []).slice(0, 32).map(d => String(d || "").slice(0, 1500));
+  if (!query || !docs.length) return json({ error: "bad request" }, 400, origin);
+  try {
+    const sc = await scores(env, query, docs);
+    return sc ? json({ scores: sc }, 200, origin) : json({ error: "ai did not answer" }, 503, origin);
+  } catch (e) { return json({ error: e.limit ? "free limit" : "ai did not answer" }, 503, origin); }
+}
+
 async function bindex(env, body, origin) {
   const claude = env.ANTHROPIC_API_KEY && env.BINDEX_PROVIDER === "claude";
   if (!claude && !env.AI) return json({ error: "not ready" }, 503, origin);
@@ -232,6 +338,10 @@ async function bindex(env, body, origin) {
     tools: tools && tools.length ? tools : undefined, tool_choice: body.tool_choice && typeof body.tool_choice === "object" ? body.tool_choice : undefined };
   const sse = { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": origin, "Vary": "Origin", "X-Content-Type-Options": "nosniff" };
   if (!claude) {
+    if (!req.tools || req.tool_choice?.type === "none" && !req.tools) {
+      try { return new Response(await streamAI(env, req), { status: 200, headers: sse }); }
+      catch (e) { if (e.limit) return json({ error: "free limit" }, 503, origin); }
+    }
     try { const out = await freeAI(env, req); return new Response(asEvents(out.text, out.calls), { status: 200, headers: sse }); }
     catch (e) { return json({ error: e.limit ? "free limit" : "ai did not answer" }, 503, origin); }
   }
@@ -255,6 +365,9 @@ export default {
     if (tooMany(req.headers.get("CF-Connecting-IP") || "?")) return json({ error: "slow down" }, 429, origin);
     let body = {};
     try { body = await req.json(); } catch (e) { return json({ error: "bad request" }, 400, origin); }
+    if (url.pathname === "/bindex/rerank") {
+      try { return await bindexRerank(env, body, origin); } catch (e) { return json({ error: "ai did not answer" }, 502, origin); }
+    }
     if (url.pathname === "/bindex") {
       try { return await bindex(env, body, origin); } catch (e) { return json({ error: "ai did not answer" }, 502, origin); }
     }

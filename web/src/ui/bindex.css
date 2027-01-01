@@ -169,3 +169,29 @@
 .bxmini{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;color:color-mix(in srgb,var(--ink) 55%,transparent);font:500 11.5px var(--f-ui, inherit);padding:2px 4px;border-radius:6px;cursor:pointer}
 .bxmini:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent)}
 @media (max-width:760px){.bxwin{height:min(80dvh,640px);bottom:calc(8px + env(safe-area-inset-bottom) + var(--bxkb, 0px))}}
+/* 1.0: what Bindex did - cards inside its answer */
+.bxcard{border:1px solid color-mix(in srgb,var(--ink) 10%,transparent);background:color-mix(in srgb,var(--panel2) 80%,transparent);border-radius:12px;padding:9px 11px;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
+.bxch{display:flex;align-items:center;gap:7px;min-width:0}.bxch b{font-weight:650;min-width:0}
+.bxcs{font-size:12.5px;color:var(--muted)}
+.bxarr{color:var(--muted);flex:none}
+.bxdiff{display:flex;flex-direction:column;gap:3px;padding:6px 0;border-top:1px solid color-mix(in srgb,var(--ink) 7%,transparent)}
+.bxdiff:first-of-type{border-top:0}
+.bxbadge{align-self:flex-start;font:700 10.5px var(--f-ui,inherit);letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:99px;background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.bxdiff.added .bxbadge{background:color-mix(in srgb,#2F9E6B 18%,transparent);color:#1f7a50}
+.bxdiff.removed .bxbadge{background:color-mix(in srgb,#D9484A 16%,transparent);color:#b3261e}
+.bxdiff.changed .bxbadge{background:color-mix(in srgb,#E08A2E 18%,transparent);color:#a0601c}
+.bxold{color:var(--muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,#D9484A 60%,transparent)}
+.bxnew{color:var(--ink)}
+.bxquiz{gap:10px}
+.bxq{display:flex;flex-direction:column;gap:6px}.bxqq{margin:0}
+.bxopts{display:flex;flex-direction:column;gap:5px}
+.bxopt{text-align:left;border:1px solid color-mix(in srgb,var(--ink) 14%,transparent);background:var(--panel);color:var(--ink);border-radius:9px;padding:7px 10px;font:inherit;cursor:pointer}
+.bxopt:hover:not(:disabled){border-color:var(--accent)}
+.bxopt:disabled{cursor:default}
+.bxopt.ok{border-color:#2F9E6B;background:color-mix(in srgb,#2F9E6B 12%,var(--panel))}
+.bxopt.bad{border-color:#D9484A;background:color-mix(in srgb,#D9484A 10%,var(--panel))}
+.bxwhy{margin:0;font-size:12.5px;color:var(--muted)}
+.bxscore{font-size:13px}
+.bxmem{display:flex;align-items:flex-start;gap:7px}.bxmem span{flex:1}
+.bxwarn{display:flex;gap:6px;align-items:flex-start;margin:2px 0 0;font-size:12.5px;color:#a0601c}
+@media (prefers-color-scheme:dark){.bxdiff.added .bxbadge{color:#7ad3a6}.bxdiff.removed .bxbadge{color:#ff9a95}.bxdiff.changed .bxbadge,.bxwarn{color:#f0b46a}}

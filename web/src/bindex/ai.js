@@ -66,6 +66,26 @@ export async function detect() {
 try { let was = !!(store.value && store.value.token); store.subscribe((v) => { const now = !!(v && v.token); if (now !== was) { was = now; detect(); } }); } catch (e) {}
 
 // one call to the AI in the cloud: its events as they come (in Claude's shape); returns the whole message {content, stop}
+// 1.0: the candidate passages of a search put in order by meaning (a reranking model in the cloud sees the question and
+// these passages only). Returns the passages' numbers, best first - their word score and their meaning score mixed
+export async function rerank(query, docs, { signal } = {}) {
+  const proof = helperProof();
+  if (!proof || !docs.length) return null;
+  try {
+    const r = await fetch(PRO_API + "bindex/rerank", { method: "POST", signal, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...proof, query: String(query).slice(0, 600), docs: docs.slice(0, 32).map(d => String(d).slice(0, 1500)) }) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const sc = Array.isArray(j.scores) ? j.scores : null;
+    if (!sc || sc.length !== Math.min(docs.length, 32)) return null;
+    const bySem = sc.map((v, i) => [i, +v || 0]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    const rr = new Map();
+    bySem.forEach((i, k) => rr.set(i, (rr.get(i) || 0) + 1.2 / (20 + k)));      // meaning counts a little more
+    sc.forEach((v, i) => rr.set(i, (rr.get(i) || 0) + 1 / (20 + i)));          // the words' order (as found)
+    return [...rr.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  } catch (e) { return null; }
+}
+
 export async function cloudCall({ system = SYSTEM, messages, tools, tool_choice, max_tokens = 700, signal, onText }) {
   const proof = helperProof();
   if (!proof) throw new Error("sign in");

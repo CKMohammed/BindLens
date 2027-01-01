@@ -1,6 +1,7 @@
 // The same thing in Spanish and English (and its usual other names), for the words of offices, schools and homes:
 // so "¿qué dice el contrato sobre las mascotas?" also finds "lease" and "pets" - even without any AI.
 import { fold, stem } from "./text.js";
+import { MORE } from "./lexicon.js";
 
 const GROUPS = [
   "contrato contract agreement acuerdo convenio lease arrendamiento", "arrendamiento alquiler lease rent rental tenancy inquilino tenant arrendatario",
@@ -27,7 +28,7 @@ const GROUPS = [
   "persona person people gente", "nuevo nueva nuevos nuevas new", "informe report memoria", "responsable owner encargado who", "venta ventas sale sales sold vendido facturacion turnover", "region zona area territorio territory", "producto product articulo item", "inquilino tenant arrendatario", "propietario owner dueno titular", "garantia warranty guarantee", "inspeccion inspection revision", "incendio fire incendios", "seguridad safety security", "aparcamiento parking garaje garage", "permiso permit licencia licence license", "renta rent alquiler mensualidad", "junta board consejo directiva", "decision decisiones decision decisions acuerdo", "mudanza move traslado relocation", "limpieza cleaning", "calefaccion heating", "refrigeracion cooling aire acondicionado", "mantenimiento maintenance upkeep", "nombre name", "numero number referencia reference",
 ];
 const MAP = new Map();
-for (const g of GROUPS) {
+for (const g of [...GROUPS, ...MORE]) {
   const ws = g.split(" ");
   for (const w of ws) { const k = stem(fold(w)); MAP.set(k, [...new Set([...(MAP.get(k) || []), ...ws.filter(x => stem(fold(x)) !== k)])]); }
 }
