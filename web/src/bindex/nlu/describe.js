@@ -39,7 +39,7 @@ function posText(sl) {
 export function describe(u) {
   const d = describe0(u);
   // German: after "in" and "von" the words take the dative
-  // Portuguese: "em este" is "neste", "de este" is "deste"
+  // Portuguese: em + este is neste, de + este is deste
   if (sayLang() === "pt") return d.replace(/\bem (est[ae]s?)\b/g, "n$1").replace(/\bde (est[ae]s?)\b/g, "d$1");
   return sayLang() === "de" ? d.replace(/\b(in|von|aus|mit)\s+dieses\s+(Dokument|Buch)\b/g, "$1 diesem $2").replace(/\b(in|von|aus|mit)\s+diese\s+Seite\b/g, "$1 dieser Seite") : d;
 }
