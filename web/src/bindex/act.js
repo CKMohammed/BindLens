@@ -4,7 +4,7 @@
 import { REPORTS, runReport } from "../reports/run.js";
 import { summaryOf, countOf, docsOf } from "../reports/out.js";
 import { parseDatesAt, RE, allMatches, amountValue, NAME_IN_TEXT, looksLikeName } from "../reports/patterns.js";
-import { currentFile, view } from "../state.js";
+import { currentFile, currentBook, view, books } from "../state.js";
 import { _t, _n, loc, isEs } from "../i18n.js";
 import { S, SN, setSayLang, langOf, sayLoc } from "./say.js";
 import { numberQuestion, isTemp, isMoney } from "./numbers.js";
@@ -21,22 +21,38 @@ const words = (s) => String(s || "").split(/\s+/).length;
 
 export async function act(text, { scope = "auto", prev = null, signal, up, wantReport = false, history = "", force = null }) {
   // the answer comes in the language of the question (a short "y la del coche?" keeps the last one)
-  setSayLang(langOf(text) || (prev && prev.lang) || (isEs ? "es" : "en"));
-  const lang = langOf(text) || (prev && prev.lang) || (isEs ? "es" : "en");
+  // (not clear from the words: the language before, else the one of this browser, else the app's)
+  const nav = (() => { try { const l = String(navigator.language || "").slice(0, 2).toLowerCase(); return ["es", "fr", "de", "it", "pt"].includes(l) ? l : null; } catch (e) { return null; } })();
+  const lang = langOf(text) || (prev && prev.lang) || (isEs ? "es" : nav || "en");
+  setSayLang(lang);
   up({ busy: S("Understanding the request...") });
   // 1.0: Bindex understands the request first, whatever the words (nlu/): what is wanted, on what, where, how -
   // things to do (mark, a cover, turn a page, move a document...) are done; questions go on to the answer below
   let u = null;
+  // questions about BindLens itself: privacy, without internet, prices, languages
+  if (!wantReport && !force && /^\s*[¿¡]?\s*(?:(?:y|and|et|und|e)\s+)?(?:que (?:puedes|sabes|se puede) hacer|what (?:can|else can) you do|what do you do|que peux-tu faire|qu est-ce que tu (?:peux|sais) faire|was kannst du|cosa (?:sai|puoi) fare|o que (?:podes|pode|sabes|consegues) fazer)\b/i.test(fold(text))) { help({ up }); up({ busy: "" }); return; }
+  const about = wantReport || force ? null : aboutApp(text);
+  if (about) { up({ kind: "answer", hits: [], extract: [], text: about, busy: "", plan: { action: "answer", text, lang, keywords: [], query: "" } }); return; }
   if (!wantReport) {
     const { understand, skillFor } = await import("./intent.js");
     u = await understand(text, { prev, force, signal });
     if (signal?.aborted) return;
     const keep = { action: u.intent === "ask" ? "answer" : "skill", skill: u.intent, text, lang, keywords: [], query: "", u: { intent: u.intent, slots: u.slots } };
+    // "¿cómo firmo un documento?", "how do I merge PDFs?": it can do it at once
+    if (u.howto && u.intent !== "ask" && u.conf >= 0.5 && !force) {
+      const { intentName } = await import("./nlu/describe.js");
+      const opts = [u.intent, ...(u.alt || []).filter(a => a.conf >= 0.15 && a.intent !== "ask").map(a => a.intent)].slice(0, 2);
+      up({ kind: "choose", original: text, busy: "", plan: keep, text: S("You can ask me in your words and I do it. Shall I do it now?"),
+        choose: [...opts.map(it => ({ intent: it, label: intentName(it) })), { intent: "ask", label: intentName("ask") }] });
+      return;
+    }
     if (u.choose && u.choose.length > 1) {
       up({ kind: "choose", choose: u.choose, original: text, busy: "", plan: keep,
         text: S("I am not sure what you want me to do. Is it one of these?") });
       return;
     }
+    // a question about one document (named, or the one open): the lines of it that say so, word for word
+    if (u.intent === "ask" && brain.value.state !== "ready" && await factIn(text, u, up)) { up({ busy: "", plan: keep }); return; }
     const sk = skillFor(u, text);
     if (sk) {
       up({ understood: u.explain, busy: S("Working on it...") });
@@ -47,7 +63,7 @@ export async function act(text, { scope = "auto", prev = null, signal, up, wantR
   }
   up({ busy: S("Thinking...") });
   const plan = await makePlan(text, { prev, signal, wantReport });
-  plan.lang = langOf(text) || (prev && prev.lang) || (isEs ? "es" : "en");
+  plan.lang = lang;
   // a question about numbers ("¿cuántas temperaturas superan 22 °C?"): every value is checked and counted, exactly
   let nq = plan.action === "help" || plan.action === "summary" || (plan.action === "report" && !["money", "find", "mentions"].includes(plan.report)) ? null : numberQuestion(text);
   if (nq && !nq.words.length && !nq.unit && prev && prev.nq) nq = { ...nq, words: prev.nq.words, unit: prev.nq.unit };   // "no, valores por encima de 22"
@@ -90,6 +106,61 @@ export async function act(text, { scope = "auto", prev = null, signal, up, wantR
   } finally {
     up({ busy: "", plan });
   }
+}
+
+// ---- about BindLens itself (the same in every language: what is true of the app)
+function aboutApp(text) {
+  const t = fold(text);
+  const app = /\b(bindlens|bindex|la app|esta app|la aplicacion|the app|this app|l app|die app|lapp|l applicazione|a aplicacao|a app)\b/.test(t);
+  const mine = /\b(mis documentos|mis archivos|my documents|my files|mes documents|meine dokumente|i miei documenti|os meus documentos|meus documentos)\b/.test(t);
+  if ((app || mine) && /\b(segur[oa]s?|seguridad|privad[oa]s?|privacidad|safe|secure|security|private|privacy|en securite|securite|sicher|sicherheit|datenschutz|sicur[oi]|sicurezza|seguranca|donde estan|donde se guardan|where are|where do you keep|ou sont|wo sind|dove sono|onde estao|quien puede ver|who can see)\b/.test(t))
+    return S("Your documents stay in your Google Drive or OneDrive and are read here, in this browser: BindLens does not keep them. Only if you turn on the free AI in the cloud, your question and a few passages go to it to write the answer, and nothing is kept.");
+  if (/\b(sin internet|sin conexion|offline|off line|without internet|no internet|hors ligne|sans internet|ohne internet|senza internet|sem internet)\b/.test(t))
+    return S("Without internet you can keep reading the documents already open in this browser, and I can still understand you and do things in them. Changes wait and are saved when you are back online.");
+  if (/\b(cuanto cuesta|precio|precios|price|prices|pricing|how much is (bindlens|pro)|cost of|combien coute|prix|was kostet|preis|preise|quanto costa|prezzo|prezzi|quanto custa|preco|precos)\b/.test(t) && /\b(bindlens|bindex|pro|app|aplicacion|suscripcion|subscription|abonnement|abo|abbonamento|assinatura|plan|planes|plans|licencia|license|licence)\b/.test(t))
+    return S("BindLens is free for reading your books and seeing your marks. Pro is €7 a month or €70 a year (computer and phone), with 7 days free with everything; for institutions, €30 a month (10 to 50 devices). You can see your plan in Settings.");
+  if (/\b(idiomas|lenguas|languages|langues|sprachen|lingue|linguas)\b/.test(t) && /\b(hablas|entiendes|sabes|speak|understand|parles|comprends|sprichst|verstehst|parli|capisci|falas|entendes|hablar|speaks)\b/.test(t))
+    return S("I understand and answer in Spanish, English, French, German, Italian and Portuguese, and I find the words of your documents in any of them.");
+  return null;
+}
+
+// ---- one document's answer: "¿cuál es el total de la factura 1050?", "quand expire le contrat de la lettre 1230 ?"
+// The lines of that document with the words of the question (or their other names), each with its page.
+const MANY = /\b(libros?|book|books|biblioteca|library|todos|todas|all|every|cada|livres?|buch|bucher|libri|livros?|tous|toutes|alle|tutti|tutte|facturas|contratos|documentos|invoices|contracts|documents|factures|contrats|rechnungen|vertrage|fatture|contratti|documenti|faturas|contratos)\b/;
+async function factIn(text, u, up) {
+  const sl = u.slots || {};
+  let x = null;
+  if (sl.docName) { for (const b of books.value) { const f = b.files.find(y => y.name === sl.docName); if (f) { x = { b, f }; break; } } }
+  else if (view.value === "book" && currentFile.value && currentBook.value && !MANY.test(fold(text))) x = { b: currentBook.value, f: currentFile.value };
+  if (!x) return false;
+  const t = fold(text);
+  if (!(u.flags && u.flags.question) && !/^(dime|dame|tell me|give me|dis-moi|dis moi|donne-moi|sag mir|gib mir|dimmi|dammi|diz-me|da-me)\b/.test(t)) return false;
+  if (/\b(resum|summar|de que (va|trata)|what is (it|this) about|zusammenfass|riassum|resum)/.test(t)) return false;
+  const pages = await pagesOf(x.f).catch(() => []);
+  if (!pages.some(p => p && p.trim())) return false;
+  // the words that matter: not the question words, not the words of the document's own name
+  const nameT = new Set(terms(x.f.name.replace(/\.[^.]+$/, "")));
+  const want = terms(cleanQuery(text)).filter(w => w.length > 2 && !GENERIC.test(w) && !nameT.has(w) && !/^\d+$/.test(w));
+  if (!want.length) return false;
+  const all = new Set([...want, ...terms(otherNames(want.join(" ")).join(" "))]);
+  const has = (w) => all.has(w) || [...all].some(a => a.length > 4 && w.length > 4 && (w.startsWith(a) || a.startsWith(w)));
+  const segs = [];
+  pages.forEach((pt, p) => {
+    for (const raw of String(pt || "").split(/\n+|\s+·\s+/)) {
+      const s = raw.replace(/\s+/g, " ").trim();
+      if (s.length < 3 || s.length > 320) continue;
+      const hit = new Set(terms(s).filter(has)).size;
+      if (hit) segs.push({ s, p, score: hit * 2 + (/:/.test(s) ? 1 : 0) + (/\d/.test(s) ? 1 : 0) });
+    }
+  });
+  if (!segs.length) return false;
+  segs.sort((a, b) => b.score - a.score || a.p - b.p);
+  const top = segs[0].score;
+  const lines = [...new Map(segs.filter(z => z.score >= top - 1).map(z => [z.s, z])).values()].slice(0, 3);
+  const name = x.f.name.replace(/\.[^.]+$/, "");
+  up({ kind: "answer", extract: [], terms: want, hits: lines.map(l => ({ f: x.f.id, b: x.b.id, fn: x.f.name, p: l.p, t: l.s })),
+    text: S("In \"{0}\":", name) + "\n" + lines.map(l => "• " + l.s).join("\n") });
+  return true;
 }
 
 // ---- a question about numbers: the values that fit, counted, added up, the highest and the lowest
@@ -252,7 +323,7 @@ async function present(ctx, res, place, wider, still, again = false) {
 }
 
 // the words of the question that no passage has (in any of their names)
-const GENERIC = /^(pas|pasa|happen|happens|ocurr|sucede|cuest|cuestan|val|vale|valen|cost|costs|dic|dice|say|said|sobre|about|tien|have|has|hay|there|puedo|can|cual|which|cuand|when|quien|who|cuant|how|much|many|dond|where|habl|speak|mencion|mention|pon|put|escrib|writ|segun|according|cosa|thing|algo|something|tod|all|nad|nothing)$/;
+const GENERIC = /^(cout|coute|coutent|kostet|kost|costa|costan|custa|custam|dit|disent|steht|sagt|dic|dice|dicono|diz|dizem|expire|expir|lauft|scade|vence|cosa|combien|quanto|wieviel|viel|pas|pasa|happen|happens|ocurr|sucede|cuest|cuestan|val|vale|valen|cost|costs|dic|dice|say|said|sobre|about|tien|have|has|hay|there|puedo|can|cual|which|cuand|when|quien|who|cuant|how|much|many|dond|where|habl|speak|mencion|mention|pon|put|escrib|writ|segun|according|cosa|thing|algo|something|tod|all|nad|nothing)$/;
 function missingWords(text, hits) {
   const have = new Set(hits.flatMap(h => terms(h.t + " " + String(h.fn || "").replace(/\.[^.]+$/, ""))));
   const out = [];

@@ -5,6 +5,11 @@ export const MONTHS = {
   july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12,
   december: 12, enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9,
   setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12,
+  // French, German, Italian, Portuguese (with and without their accents)
+  janvier: 1, "février": 2, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, "août": 8, aout: 8, septembre: 9, octobre: 10, novembre: 11, "décembre": 12, decembre: 12,
+  januar: 1, februar: 2, "märz": 3, marz: 3, maerz: 3, juni: 6, juli: 7, oktober: 10, dezember: 12,
+  gennaio: 1, febbraio: 2, aprile: 4, maggio: 5, giugno: 6, luglio: 7, settembre: 9, ottobre: 10, dicembre: 12,
+  janeiro: 1, fevereiro: 2, "março": 3, marco: 3, maio: 5, junho: 6, julho: 7, setembro: 9, outubro: 10, dezembro: 12,
 };
 const MON_RE = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join("|");
 
@@ -12,7 +17,7 @@ export const RE = {
   Emails: /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g,
   Links: /(?:https?:\/\/\s?|www\.)[^\s<>"')\]]+/gi,
   Dates: new RegExp(String.raw`\b(?:\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2})|\d{4}-\d{2}-\d{2}|` +
-    String.raw`\d{1,2}(?:st|nd|rd|th)?(?:\s+de)?\s+(?:${MON_RE})\.?(?:,?\s+(?:de\s+)?\d{4})?|` +
+    String.raw`\d{1,2}(?:st|nd|rd|th|er|\.)?(?:\s+de)?\s+(?:${MON_RE})\.?(?:,?\s+(?:de\s+)?\d{4})?|` +
     String.raw`(?:${MON_RE})\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})\b`, "gi"),
   Amounts: /(?:[€$£][ \t]?\d[\d.,]*\d|\d[\d.,]*\d?[ \t]?(?:€|EUR|USD|GBP|euros?)(?!\w))/gi,
   Phones: /(?<![\w/.,-])(?:\+\d{1,3}[ .-]?)?\(?\d{2,4}\)?(?:[ .-]?\d{2,4}){2,4}(?![\w/,-])/g,
@@ -94,7 +99,7 @@ export function parseDatesAt(text) {
     } else if ((n = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v))) {
       d = mk(+n[1], +n[2], +n[3]);
     } else {
-      const parts = v.match(/[a-záéíóú]+|\d+/g) || [];
+      const parts = v.match(/\p{L}+|\d+/gu) || [];
       const nums = parts.filter(p => /^\d+$/.test(p)).map(Number);
       const mon = parts.map(p => MONTHS[p.replace(/\.$/, "")]).find(Boolean);
       const year = nums.find(x => x > 31);

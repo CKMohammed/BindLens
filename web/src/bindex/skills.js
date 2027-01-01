@@ -71,7 +71,7 @@ const isPdf = (f) => /\.pdf$/i.test(f.name || "") || f.mimeType === "application
 
 export async function runSkill(sk, ctx) {
   if (sk.skill === "memory") { memory(sk, ctx); return true; }
-  if (sk.skill === "remind") { await remind(ctx); return true; }
+  if (sk.skill === "remind") { await remind({ ...ctx, sk }); return true; }
   if (sk.skill === "mark") { await mark(sk, ctx); return true; }
   if (sk.skill === "compare") return compare(ctx);
   if (sk.skill === "quiz") { await quiz({ ...ctx, sk }); return true; }
@@ -96,7 +96,7 @@ export function addMemory(text) {
 export function dropMemory(id) { setSetting("bindexMemory", memoryNotes().filter(x => x.id !== id)); }
 
 // the words after "recuerda que / ten en cuenta que / remember that" (or all of it)
-const MEM_LEAD = /^\s*(?:(?:por favor|please|oye|bindex)[,:]?\s+)?(?:recuerda(?!me)|acu[eé]rdate de|acu[eé]rdate|memoriza|ten en cuenta|tenlo en cuenta|guarda en tu memoria|qu[eé]date con|toma nota de|remember|keep in mind|note|bear in mind|memori[sz]e|take note|olv[ií]da(?:te)?(?: de)?|olvida lo de|borra de tu memoria|forget(?: about)?|remove from your memory)\s*(?:que|esto|lo de|lo que|that|about)?\s*[:,]?\s*/i;
+const MEM_LEAD = /^\s*(?:(?:por favor|please|oye|bindex|stp|bitte|per favore)[,:]?\s+)?(?:recuerda(?!me)|acu[eé]rdate de|acu[eé]rdate|memoriza|ten en cuenta|tenlo en cuenta|guarda en tu memoria|qu[eé]date con|toma nota de|remember|keep in mind|note|bear in mind|memori[sz]e|take note|olv[ií]da(?:te)?(?: de)?|olvida lo de|borra de tu memoria|forget(?: about)?|remove from your memory|souviens-toi|retiens|garde en m[ée]moire|oublie|merke? dir|behalte|vergiss|ricorda(?:ti)?|tieni presente|tieni a mente|dimentica|lembra-te|lembre-se|tem em conta|esquece|esque[cç]a)\s*(?:que|esto|lo de|lo que|that|about|dass|daß|che|de|di|qu['’])?\s*[:,]?\s*/i;
 function memory(sk, { up, text }) {
   if (sk.what == null) sk.what = String(text || "").replace(MEM_LEAD, "").trim();
   const all = memoryNotes();
@@ -127,9 +127,18 @@ const WD = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 
 function relDate(t, now = new Date()) {
   const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   let m;
-  if (/\bpasado manana\b/.test(t)) return new Date(base.getTime() + 2 * day);
-  if (/\b(manana|tomorrow)\b/.test(t)) return new Date(base.getTime() + day);
-  if (/\b(hoy|today|esta tarde|this afternoon|tonight|esta noche)\b/.test(t)) return base;
+  if (/\b(pasado manana|apres-demain|apres demain|ubermorgen|uebermorgen|dopodomani|depois de amanha)\b/.test(t)) return new Date(base.getTime() + 2 * day);
+  if (/\b(manana|tomorrow|demain|morgen|domani|amanha)\b/.test(t)) return new Date(base.getTime() + day);
+  if (/\b(hoy|today|esta tarde|this afternoon|tonight|esta noche|aujourd'?hui|ce soir|heute|stasera|oggi|hoje|esta noite)\b/.test(t)) return base;
+  if ((m = /\b(?:dans|in|tra|fra|daqui a|em)\s+(\d{1,3}|un|une|einem|einer|uno|una|um|uma)\s+(jours?|semaines?|mois|tagen?|wochen?|monaten?|giorni|giorno|settimane?|mes[ei]|dias?|semanas?|meses)\b/.exec(t))) {
+    const n = /^\d/.test(m[1]) ? +m[1] : 1;
+    const u = /sem|woch|sett/.test(m[2]) ? 7 : /mois|mon|mes/.test(m[2]) ? 30 : 1;
+    return u === 30 ? new Date(base.getFullYear(), base.getMonth() + n, base.getDate()) : new Date(base.getTime() + n * u * day);
+  }
+  { const W2 = { lundi: 1, mardi: 2, mercredi: 3, jeudi: 4, vendredi: 5, samedi: 6, dimanche: 0, montag: 1, dienstag: 2, mittwoch: 3, donnerstag: 4, freitag: 5, samstag: 6, sonntag: 0,
+      lunedi: 1, martedi: 2, mercoledi: 3, giovedi: 4, venerdi: 5, sabato: 6, domenica: 0, "segunda-feira": 1, "terca-feira": 2, "quarta-feira": 3, "quinta-feira": 4, "sexta-feira": 5, segunda: 1, terca: 2, quarta: 3, quinta: 4, sexta: 5 };
+    const w = Object.keys(W2).find(k => new RegExp("\\b" + k + "\\b").test(t));
+    if (w) { let add = (W2[w] - base.getDay() + 7) % 7; if (!add) add = 7; return new Date(base.getTime() + add * day); } }
   // "el día 20", "on the 20th": the next day of that number
   if ((m = /\b(?:el dia|dia|on the|the)\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:de|of)\s)/.exec(t)) && +m[1] >= 1 && +m[1] <= 31) {
     const d = new Date(base.getFullYear(), base.getMonth(), +m[1]);
@@ -150,11 +159,11 @@ function relDate(t, now = new Date()) {
 }
 const EXPIRY = /venc|caduc|expir|renov|renew|due|plazo|deadline|termin|fin de|finaliza|vigencia|valid|hasta|until|pago|pagar|payment|paga|cuota/;
 
-async function remind({ text, up, signal }) {
+async function remind({ text, up, signal, sk }) {
   const raw = String(text).trim();
   const t = fold(raw).replace(/[¿?¡!]/g, " ").replace(/\s+/g, " ");
   // what to remind: the words after "recuérdame / avísame (de / que)"
-  let what = raw.replace(/^[\s¿¡]*(?:bindex[,:]?\s+)?(?:por favor[,]?\s+)?(?:recu[eé]rdame|av[ií]same|pon(?:me)? un (?:aviso|recordatorio)|cr[eé]a(?:me)? un (?:aviso|recordatorio)|a[nñ]ade un recordatorio|(?:cr[eé]a|a[nñ]ade|agrega|pon|apunta)(?:me)? (?:una |otra )?(?:nueva )?tarea|apunta(?:me)?|remind me|alert me|set (?:a |up a )?reminder|add a reminder|(?:add|create|make|new) (?:a |another )?(?:new )?task)\s*(?:de que|que|de|del|para|to|about|that|:)?\s*/i, "");
+  let what = raw.replace(/^[\s¿¡]*(?:bindex[,:]?\s+)?(?:por favor[,]?\s+)?(?:rappelle-moi(?: de| d['’])?|rappelez-moi(?: de)?|fais-moi penser à|erinnere mich(?: daran)?|ricordami(?: di)?|lembra-me(?: de)?|lembre-me(?: de)?|avisa-me(?: para)?|recu[eé]rdame|av[ií]same|pon(?:me)? un (?:aviso|recordatorio)|cr[eé]a(?:me)? un (?:aviso|recordatorio)|a[nñ]ade un recordatorio|(?:cr[eé]a|a[nñ]ade|agrega|pon|apunta)(?:me)? (?:una |otra )?(?:nueva )?tarea|apunta(?:me)?|remind me|alert me|set (?:a |up a )?reminder|add a reminder|(?:add|create|make|new) (?:a |another )?(?:new )?task)\s*(?:de que|que|de|del|para|to|about|that|:)?\s*/i, "");
   // "N días antes de que venza el seguro": the date of that thing, in the documents
   let due = null, source = null, basis = null;
   const rel = /(\d{1,3}|un|una|one|a)\s+(dias?|semanas?|mes(?:es)?|days?|weeks?|months?)\s+(?:antes|before)\s+(?:de\s+que\s+|de\s+|del\s+|that\s+|the\s+|of\s+)?(.+)$/.exec(t);
@@ -166,7 +175,8 @@ async function remind({ text, up, signal }) {
     const about = (head + " " + rel[3]).trim();
     const named = terms(about).flatMap(w => [w, ...otherNames(w)]).map(w => stem(fold(w)));
     up({ busy: S("Looking for the date in your documents...") });
-    const place = scopeFor(raw);
+    // the document named ("... el contrato 1120 ..."): its date first
+    const place = scopeFor(raw, "auto", sk && sk.slots && sk.slots.docName ? { docName: sk.slots.docName } : null);
     const first = await ensure(place.list, { cachedOnly: true });
     if (first.unread.length) await readRest(first.unread, { signal });
     const q = [{ t: about, w: 1.2 }, ...otherNames(about).map(x => ({ t: x, w: 0.6 })), { t: "vencimiento caducidad expira renovacion fecha expiry renewal due date", w: 0.5 }];
@@ -202,6 +212,8 @@ async function remind({ text, up, signal }) {
     .replace(/\s+(?:en|dentro de|in)\s+(?:\d{1,3}|un|una|one|a)\s+(?:d[ií]as?|semanas?|mes(?:es)?|days?|weeks?|months?)\b/gi, " ")
     .replace(/\s*\b(?:el\s+d[ií]a|on the)\s+\d{1,2}(?:st|nd|rd|th)?\b/gi, " ")
     .replace(/\s+(?:el\s+pr[oó]ximo\s+|el\s+|este\s+|next\s+|on\s+|this\s+)?(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b(?:\s+que\s+viene)?/gi, " ")
+    .replace(/\s+(?:demain|aujourd['’]hui|morgen|heute|domani|oggi|amanh[aã]|hoje|(?:am\s+|le\s+|na\s+|no\s+)?(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|segunda-feira|ter[cç]a-feira|quarta-feira|quinta-feira|sexta-feira))(?![\p{L}])/giu, " ")
+    .replace(/\s+(?:dans|in|tra|fra|daqui a)\s+\d{1,3}\s+(?:jours?|tagen?|giorni|dias?)\b/gi, " ")
     .replace(/\s+/g, " ").trim();
   what = what.replace(/\s+(?:el|on)\s+\d{1,2}(?:\s+de)?\s+\p{L}+(?:\s+de\s+\d{4})?\s*$/iu, "").replace(/[.\s]+$/, "");
   if (!what) what = S("Reminder");

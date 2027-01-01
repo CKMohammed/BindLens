@@ -1,6 +1,6 @@
 // What Bindex understood, in a few words of the language of the request: "Entiendo: subrayar en azul las fechas de
 // este documento." - so the person sees it thought about the request, and sees at once when it got it wrong.
-import { S, SN } from "../say.js";
+import { S, SN, sayLang } from "../say.js";
 
 const COLOR = { yellow: "in yellow", green: "in green", blue: "in blue", pink: "in pink", orange: "in orange", red: "in red", purple: "in purple", grey: "in grey", black: "in black", brown: "in brown" };
 const KIND = { dates: "the dates", money: "the amounts", emails: "the email addresses", phones: "the phone numbers", iban: "the bank account numbers", percent: "the percentages" };
@@ -37,6 +37,13 @@ function posText(sl) {
 
 // what will be done, as a sentence without its full stop
 export function describe(u) {
+  const d = describe0(u);
+  // German: after "in" and "von" the words take the dative
+  // Portuguese: "em este" is "neste", "de este" is "deste"
+  if (sayLang() === "pt") return d.replace(/\bem (est[ae]s?)\b/g, "n$1").replace(/\bde (est[ae]s?)\b/g, "d$1");
+  return sayLang() === "de" ? d.replace(/\b(in|von|aus|mit)\s+dieses\s+(Dokument|Buch)\b/g, "$1 diesem $2").replace(/\b(in|von|aus|mit)\s+diese\s+Seite\b/g, "$1 dieser Seite") : d;
+}
+function describe0(u) {
   const sl = u.slots || {};
   const col = sl.color ? " " + S(COLOR[sl.color.name] || "in yellow") : "";
   switch (u.intent) {
@@ -76,6 +83,7 @@ export function describe(u) {
     case "recall": return S("show what I remember");
     case "forget": return S("forget it");
     case "compare": return S("compare two documents");
+    case "stats": return S("count and list what is in your library");
     case "quiz": return S("make a test to study");
     default: return S("look for it in your documents");
   }
@@ -87,5 +95,5 @@ export function intentName(it) {
     recall: "What you remember", forget: "Forget it", compare: "Compare documents", quiz: "Make a test", cover: "Make a cover", contents: "Make a contents page", blank: "Add a blank page",
     delete_page: "Take a page out", extract: "Save pages as a new PDF", rotate: "Turn pages", merge: "One PDF of the book", split: "Split it into pages", compress: "Make it smaller",
     share: "Send it", sort: "Sort the documents", move: "Move the document", rename: "Rename it", color: "Change the colour", newbook: "Make a book", open: "Open it", goto: "Go to the page",
-    watermark: "Put a watermark", status: "Set its status", note: "Add a note", stamp: "Put a stamp", print: "Print it", sign: "Sign it", scan: "Scan a document", write: "Write something", undo: "Undo the last change", settings: "Open the settings", edit_text: "Change the words" }[it] || it);
+    watermark: "Put a watermark", status: "Set its status", note: "Add a note", stamp: "Put a stamp", print: "Print it", sign: "Sign it", scan: "Scan a document", write: "Write something", undo: "Undo the last change", settings: "Open the settings", edit_text: "Change the words", stats: "What is in my library" }[it] || it);
 }

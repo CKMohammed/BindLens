@@ -129,7 +129,7 @@ export function rulePlan(text) {
   const lead = raw.replace(/^[¿¡\s]+/, "");
   const fm = FIND.exec(fold(lead));
   if (fm && !kinds.length) {
-    const what = q || lead.slice(fm[0].length).replace(/^\s*(?:el|la|los|las|the|a|an|un|una|de|del|por|for|a)\s+/i, "").replace(/[?.!¡¿"«»]+/g, " ").trim();
+    const what = q || lead.slice(fm[0].length).replace(/^\s*(?:el|la|los|las|the|a|an|un|una|de|del|por|for|a)\s+/i, "").replace(/^\s*(?:(?:la|las|el|the|le|les|das|die|a|as)\s+)?(?:palabras?|texto|frase|words?|text|phrase|mots?|wort|worter|parola|parole|palavras?)\s+/i, "").replace(/[?.!¡¿"«»]+/g, " ").trim();
     return { ...base, action: "find", report: "find", query: what, sure: !!what };
   }
   const listy = LISTY.test(t), question = QUESTION.test(t) || /\?\s*$/.test(raw);
@@ -138,6 +138,8 @@ export function rulePlan(text) {
     const contactish = kinds.filter(k => ["contacts", "Emails", "Phones", "Addresses", "Names"].includes(k));
     const id = contactish.length >= 2 ? "contacts" : kinds[0];
     if (!question) return { ...base, action: "report", report: id, sure: true };
+    // "¿qué facturas vencen en marzo?", "which contracts expire this year?": the list of them
+    if (id === "deadlines" && (when || /^(que|cuales|which|what)\b/.test(t))) return { ...base, action: "report", report: id, sure: true };
     // "¿cuándo vence el contrato de Acme?" is a question; "plazos de este libro" or "haz un informe de plazos" a report
     const short = t.split(" ").length <= 5;
     if (listy || (!question && short) || /\b(cuantos|cuantas|how many|cuanto suma|total)\b/.test(t)) {

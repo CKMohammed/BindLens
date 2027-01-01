@@ -14,7 +14,7 @@ import { memoryBlock, unsupported, runSkill, addMemory } from "./skills.js";
 import { commandOf } from "./commands.js";
 
 const TOOLS = [
-  { name: "search_documents", description: "Find the passages of the person's documents about something (a search engine over every page, Spanish and English). Use specific words; search again with other words, synonyms or the other language when the first search misses. Returns numbered passages [n] with document and page.",
+  { name: "search_documents", description: "Find the passages of the person's documents about something (a search engine over every page; it knows the same words in Spanish, English, French, German, Italian and Portuguese). Use specific words; search again with other words, synonyms or the other language when the first search misses. Returns numbered passages [n] with document and page.",
     input_schema: { type: "object", properties: { query: { type: "string", description: "Words to search for" }, where: { type: "string", enum: ["here", "all"], description: "here: the open book (default); all: every book" } }, required: ["query"] } },
   { name: "read_document", description: "Read the pages of one document, in order (to summarise it, compare parts, or read around a passage). Long documents: ask for the pages you need.",
     input_schema: { type: "object", properties: { document: { type: "string", description: "The document's name, or a part of it" }, from_page: { type: "integer" }, to_page: { type: "integer" } }, required: ["document"] } },
@@ -44,10 +44,10 @@ function system(place) {
   const today = new Date().toISOString().slice(0, 10);
   const books = placeOf("all").list.map(b => `${b.name} (${b.files.length})`).slice(0, 30).join("; ");
   return `You are Bindex, the assistant inside BindLens, an app where a person keeps their documents (PDF, Word, Excel, scans) in "books".
-Be a thoughtful, capable assistant: understand what they really mean (typos, slang, short follow-ups, either language), think it through, and give a direct, useful answer.
+Be a thoughtful, capable assistant: understand what they really mean (typos, slang, short follow-ups, any language), think it through, and give a direct, useful answer.
 Today is ${today}. Where they are looking: ${place.label}. Their books: ${books || "none"}.
 How to work:
-- Use the tools to look in their documents before answering anything about them. Search more than once when needed, with other words, synonyms or the other language (documents may be in Spanish or English).
+- Use the tools to look in their documents before answering anything about them. Search more than once when needed, with other words, synonyms or the other language (documents may be in any language).
 - For any counting, adding up, average, highest or lowest of values in the documents, use count_values: never count by eye. For tables of deadlines, money, contacts and the like, use make_report.
 - Put the passage number [n] right after each fact that comes from the documents.
 - If the documents do not say it, say so in one sentence and say what they do contain. Never invent names, dates, amounts or documents.

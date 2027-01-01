@@ -12,7 +12,12 @@ const STOP = new Set(("a an the and or of to in on at by for from with without i
   "estos estas esto ese esa esos esas eso aquel que quien quienes cual cuales cuando donde porque como hay mi mis tu tus su sus " +
   "nuestro nuestra nuestros nuestras me te se nos les lo le ya muy mas menos tambien solo todo toda todos todas cada otro otra " +
   "otros otras dame dime muestrame ensename busca buscame encuentra haz hazme quiero necesito favor informe informes reporte " +
-  "reportes documento documentos archivo archivos libro libros pagina paginas sale salen aparece aparecen").split(" "));
+  "reportes documento documentos archivo archivos libro libros pagina paginas sale salen aparece aparecen " +
+  // French, German, Italian, Portuguese
+  "le les des du une est sont pour avec dans sur ce cette ces je tu vous il elle nous ils moi mes mon ma ton ta quoi quel quelle quels quelles quand combien ou qui comment pourquoi au aux et pas ne plus fait faire dit " +
+  "der die das den dem des ein eine einen einem einer und ist sind mit fur auf im in von zu zum zur ich du er sie wir mir mich bitte alle diese dieses diesen dieser was wann wie wo wer welche warum nicht auch noch es " +
+  "il lo gli i della delle dei degli di da del che per nel nella nei con su sono mi ti ci tutti tutte cosa quando quanto quanti dove chi come perche un una e anche non piu " +
+  "o os as do da dos das um uma em no na nos nas com para que nao voce isso isto este esta todos todas quando quanto onde quem como porque ao aos pelo pela mais tambem").split(" "));
 
 export function isStop(w) { return STOP.has(w); }
 

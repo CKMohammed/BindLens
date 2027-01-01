@@ -4,6 +4,8 @@ import { parse } from "../../src/bindex/nlu/understand.js";
 import { sample, rng, noisy, FILES, BOOKS } from "./gen.mjs";
 import { WILD } from "./wild.mjs";
 import { WILD2 } from "./wild2.mjs";
+import { WILD3 } from "./wild3.mjs";
+import { WILDM } from "./wild-multi.mjs";
 
 const N = +(process.argv[2] || 20000), show = process.argv.includes("--show");
 const ctx = { docOpen: true, bookOpen: true, files: FILES, books: BOOKS };
@@ -26,10 +28,17 @@ for (const [t, want, prev] of WILD2) {
 console.log(`never learnt from: ${okb}/${WILD2.length} = ${(100 * okb / WILD2.length).toFixed(1)}%`);
 for (const b of badb) console.log("  ✗", JSON.stringify(b[0]), "want", b[1], "got", b[2], b[3]);
 
+for (const [name, set] of [["third set", WILD3], ["French, German, Italian, Portuguese", WILDM]]) {
+  let k = 0; const miss = [];
+  for (const [t, want, prev] of set) { const u = parse(t, { ...ctx, prev: prev ? { intent: prev } : null }); if (u.intent === want) k++; else miss.push([t, want, u.intent, u.conf.toFixed(2)]); }
+  console.log(`${name}: ${k}/${set.length} = ${(100 * k / set.length).toFixed(1)}%`);
+  for (const b of miss) console.log("  ✗", JSON.stringify(b[0]), "want", b[1], "got", b[2], b[3]);
+}
+
 // 2. by hand, with mistakes on top (3 versions of each)
 const r0 = rng(99);
 let ok2 = 0, n2 = 0;
-for (const [t, want, prev] of [...WILD, ...WILD2]) for (let k = 0; k < 3; k++) {
+for (const [t, want, prev] of [...WILD, ...WILD2, ...WILD3, ...WILDM]) for (let k = 0; k < 3; k++) {
   const u = parse(noisy(t, r0, 1.5), { ...ctx, prev: prev ? { intent: prev } : null }); n2++; if (u.intent === want) ok2++;
 }
 console.log(`written by hand, with mistakes: ${ok2}/${n2} = ${(100 * ok2 / n2).toFixed(1)}%`);

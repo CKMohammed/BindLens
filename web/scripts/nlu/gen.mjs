@@ -1,6 +1,7 @@
 // Makes as many ways of asking Bindex as wanted (Spanish and English, polite or not, with the usual mistakes),
 // each with what it means. Used to train the model of src/bindex/nlu and to test it with millions of requests.
 // Grammar: (a|b) one of them, [a] maybe, {X} a word from the list X.
+import { T_MULTI } from "./gen-multi.mjs";
 
 export const BOOKS = ["Facturas 2026", "Contratos", "Clientes", "Seguros", "Impuestos 2025", "Apuntes", "Tesis", "Proyectos", "Invoices", "Contracts", "Clients",
   "Taxes", "Lecture notes", "Home manuals", "Work other", "Recibos", "Nominas", "Banco", "Coche", "Casa", "Research papers", "Meeting notes"];
@@ -149,6 +150,7 @@ const T = {
     `${PRE_ES}${CAN_ES}(ordena|ordenar|ordéname|organiza|organizar|clasifica|pon en orden) (los documentos|los archivos|los pdf|el libro|este libro|las facturas|todo|los documentos de este libro|{BOOK}) [(por nombre|por fecha|por tamaño|por tipo|alfabéticamente|del más nuevo al más antiguo|del más antiguo al más nuevo|por orden alfabético|los más recientes primero|por fecha al revés|de la z a la a)]${END_ES}`,
     `${PRE_ES}(quiero|necesito) (los documentos|este libro|{BOOK}) (ordenados|en orden|organizados) (por nombre|por fecha|por tamaño|alfabéticamente)${END_ES}`,
     `${PRE_ES}(ordénalos|ordénamelos|organízalos|clasifícalos|ponlos en orden) [(alfabéticamente|por nombre|por fecha|por tamaño|de más nuevo a más antiguo|al revés)]${END_ES}`,
+    `${PRE_ES}(ordena|organiza|clasifica) (esto|todo esto|lo de aquí|esta carpeta) (por nombre|por fecha|por tamaño|alfabéticamente)${END_ES}`,
   ], en: [
     `${PRE_EN}${CAN_EN}(sort|order|arrange|organise|organize|put in order) (the documents|the files|this book|the book|{BOOK}|everything|my documents) [(by name|by date|by size|by type|alphabetically|newest first|oldest first|from a to z|from z to a)]${END_EN}`,
   ] },
@@ -251,8 +253,8 @@ const T = {
     `${PRE_ES}${CAN_ES}(firma|firmar|fírmalo|fírmame|pon mi firma en|añade mi firma a|mete mi firma en|pon la firma en) (este documento|este pdf|esto|el contrato|{DOC}|)${END_ES}`,
     `${PRE_ES}(quiero|necesito|tengo que) firmar (este documento|esto|el contrato|{DOC})${END_ES}`, `${PRE_ES}(necesito|tengo que|quiero|hay que) (firmarlo|firmarla|firmarlos)${END_ES}`,
   ], en: [`${PRE_EN}${CAN_EN}(sign|add my signature to|put my signature on) (this document|this pdf|it|the contract|{DOC})${END_EN}`, `${PRE_EN}(i need to|i have to|i want to) sign (this|this document|the contract)${END_EN}`] },
-  scan: { es: [`${PRE_ES}${CAN_ES}(escanea|escanear|escanéame|digitaliza) (un documento|una factura|un recibo|esto|una hoja|papeles|)${END_ES}`, `${PRE_ES}(quiero|necesito) escanear (un documento|una factura|algo|)${END_ES}`],
-    en: [`${PRE_EN}${CAN_EN}(scan|digitise|digitize) (a document|a receipt|an invoice|something|a page|)${END_EN}`, `${PRE_EN}(i want|i need) to scan (a document|something|)${END_EN}`] },
+  scan: { es: [`${PRE_ES}${CAN_ES}(escanea|escanear|escanéame|digitaliza) (un documento|una factura|un recibo|esto|una hoja|papeles|) [(con el móvil|con la cámara|con mi teléfono)]${END_ES}`, `${PRE_ES}(quiero|necesito) escanear (un documento|una factura|algo|)${END_ES}`],
+    en: [`${PRE_EN}${CAN_EN}(scan|digitise|digitize) (a document|a receipt|an invoice|something|a page|) [(with my phone|with the camera|with my mobile)]${END_EN}`, `${PRE_EN}(i want|i need) to scan (a document|something|)${END_EN}`] },
   write: { es: [
     `${PRE_ES}${CAN_ES}(escribe|escribir|escríbeme|redacta|redactar|redáctame) (una carta|un email|un correo|una página|un documento|un escrito|una nota de entrega|un acta|un contrato) [(para|a) (el cliente|mi casero|la gestora|el banco)] [(sobre|de|con) (el retraso|la factura|la reunión|el alquiler)]${END_ES}`,
     `${PRE_ES}(quiero|necesito) (escribir|redactar) (una carta|un documento|un email|una página)${END_ES}`,
@@ -267,6 +269,23 @@ const T = {
     `${PRE_EN}${CAN_EN}replace {WORDEN} with {WORDEN} [(in this document|on page {N})]${END_EN}`,
     `${PRE_EN}there is a (typo|mistake) (on page {N}|in this document)[, (fix it|correct it)]${END_EN}`,
   ] },
+  stats: { es: [
+    `${PRE_ES}¿(cuántos|cuantos) (documentos|archivos|pdf|ficheros) (hay|tengo|tiene) (en este libro|en la biblioteca|en {BOOK}|en total|)?`,
+    `${PRE_ES}¿(cuántas|cuantas) (páginas|hojas) (tiene|hay en) (este documento|{DOC}|este libro|este pdf)?`,
+    `${PRE_ES}¿(cuántos|cuantos) (libros|carpetas|archivadores) tengo?`,
+    `${PRE_ES}¿(qué|cuáles) (libros|carpetas) tengo?`,
+    `${PRE_ES}(lista|lístame|enséñame|muéstrame|dime) (los documentos|los archivos|todo lo que hay|los pdf) (de|en|del) (este libro|{BOOK}|la biblioteca)${END_ES}`,
+    `${PRE_ES}¿(cuál|cual|qué) es el (documento|archivo|pdf) más (grande|pesado|reciente|nuevo|antiguo|viejo) (de este libro|de la biblioteca|)?`,
+    `${PRE_ES}¿qué (hay|tengo) en (este libro|{BOOK}|la biblioteca)?`,
+  ], en: [
+    `${PRE_EN}how many (documents|files|pdfs) (are there|do i have|does this book have) (in this book|in the library|in {BOOK}|in total|)?`,
+    `${PRE_EN}how many pages (does this document have|are in this document|does {DOC} have|is this pdf)?`,
+    `${PRE_EN}how many (books|folders) do i have?`,
+    `${PRE_EN}what books do i have?`,
+    `${PRE_EN}(list|show me) (the documents|the files|everything) (in|of) (this book|{BOOK}|the library)${END_EN}`,
+    `${PRE_EN}(which|what) is the (biggest|largest|newest|latest|oldest) (document|file|pdf) (in this book|in the library|)?`,
+    `${PRE_EN}what is in (this book|{BOOK}|my library)?`,
+  ] },
   undo: { es: [`${PRE_ES}${CAN_ES}(deshaz|deshacer|deshazlo|deshaz eso|deshaz lo último|vuelve atrás|déjalo como estaba|quita lo último que has hecho|marcha atrás)${END_ES}`, `${PRE_ES}(no|mal|no era eso), (deshazlo|déjalo como estaba|vuelve atrás)${END_ES}`, `${PRE_ES}(vuelve a dejarlo|déjalo|ponlo|vuelve a ponerlo) como (antes|estaba|era)${END_ES}`],
     en: [`${PRE_EN}${CAN_EN}(undo|undo that|undo the last change|put it back as it was|go back|revert that)${END_EN}`] },
   settings: { es: [`${PRE_ES}${CAN_ES}(abre|ábreme|muéstrame|llévame a|quiero ver|ve a) (los ajustes|la configuración|las opciones|las plantillas|las versiones|el historial de versiones|proteger con contraseña)${END_ES}`, `${PRE_ES}(ajustes|configuración|opciones)${END_ES}`,
@@ -279,6 +298,7 @@ const T = {
     `${PRE_ES}(quiero|necesito) (las|los|todas las) ({K}) (subrayadas|resaltadas|marcadas|destacadas|subrayados|resaltados|marcados) [(en|de) {COLES}]${END_ES}`,
     `${PRE_ES}(quiero ver|quiero tener|me gustaría ver) (resaltado|subrayado|marcado|en amarillo|en color) (donde dice|donde pone|cada vez que sale) {WORDES}${END_ES}`,
     `${PRE_ES}(pon|ponme) (en|de) {COLES} (las|los|todas las) ({K})${END_ES}`,
+    `${PRE_ES}(pinta|píntame|colorea) (de|en) {COLES} (las|los|todas las|todos los) ({K})${END_ES}`,
     `${PRE_ES}(subráyalas|resáltalas|márcalas|subráyalos|márcamelas|resáltamelas) [(tú|en {COLES}|todas)]${END_ES}`,
     `${PRE_ES}${CAN_ES}(marca|resalta|subraya|señala|destaca) (los|las|todos los|todas las|cada|) ({MARKW}|"{MARKW}") [(en|de|con) {COLES}] [(en este documento|aquí|en la tabla)]${END_ES}`,
     `${PRE_ES}${CAN_ES}(subraya|resalta|marca|señálame|destácame) (los|las) ({K}) y (los|las) ({K}) [(en|de) {COLES}]${END_ES}`,
@@ -339,7 +359,7 @@ const T = {
     `${PRE_ES}¿(cuánto|cuanto) (cuesta|vale|es|sale|pago de|suma|hay que pagar por) (la limpieza|el alquiler|el seguro|la factura {N}|el total|todo|el presupuesto|la obra)?`,
     `${PRE_ES}¿(quién|quien) (firma|firmó|es el cliente de|es el casero de|paga|envió) (el contrato|la factura|la póliza|esto|este documento)?`,
     `${PRE_ES}¿(dónde|donde|en qué página) (está|aparece|sale|pone) (el índice|la portada|la firma|el total|la cláusula de rescisión|el importe|la fecha de vencimiento|mi nombre)?`,
-    `${PRE_ES}¿(cuántas|cuantas) (páginas|hojas|facturas|fechas|marcas|documentos) (tiene|hay en|tengo en) (este documento|este libro|{BOOK}|la biblioteca|el contrato)?`,
+    `${PRE_ES}¿(cuántas|cuantas) (facturas|fechas|marcas|cláusulas|veces sale {WORDES}) (tiene|hay en|tengo en) (este documento|este libro|{BOOK}|la biblioteca|el contrato)?`,
     `${PRE_ES}¿(qué|cuál) (color|marca|modelo) (tiene|es|pone) (el coche|la póliza|el libro)( en la póliza|)?`,
     `${PRE_ES}(resume|resúmeme|resumen de|haz un resumen de|dame un resumen de|de qué va|explícame|explica) (este documento|este libro|el contrato|{DOC}|la página {N}|todo)${END_ES}`,
     `${PRE_ES}(busca|búscame|encuentra|encuéntrame|localiza|dónde está) (las facturas de marzo|el contrato de alquiler|la póliza|los documentos de {BOOK}|algo sobre el IVA|la palabra {WORDES}|{WORDES})${END_ES}`,
@@ -378,7 +398,7 @@ const T = {
     `${PRE_EN}how much (is|does|was) (the cleaning|the rent|the insurance|invoice {N}|the total|the budget)( cost|)?`,
     `${PRE_EN}who (signed|pays|is the client in|sent) (the contract|the invoice|this document)?`,
     `${PRE_EN}where (is|does it say|can i find) (the contents page|the cover|the signature|the total|the termination clause)?`,
-    `${PRE_EN}how many (pages|invoices|dates|marks|documents) (does this document have|are in this book|do i have|are there)?`,
+    `${PRE_EN}how many (invoices|dates|marks|clauses|times it says {WORDEN}) (does this document have|are in this book|do i have|are there)?`,
     `${PRE_EN}(summarise|summarize|sum up|give me a summary of|explain) (this document|this book|the contract|{DOC}|page {N})${END_EN}`,
     `${PRE_EN}(find|search for|look for|where is) (the invoices from march|the lease|the policy|anything about VAT|the word {WORDEN})${END_EN}`,
     `${PRE_EN}(give me|show me|list|tell me) (all the dates|the expiry dates|all the amounts|the totals|the emails|the phone numbers)( in this book| in {BOOK}|)${END_EN}`,
@@ -433,10 +453,16 @@ export function sample(r, { noise = 1, intents = null } = {}) {
   const names = intents || Object.keys(T);
   // questions are most of what people ask: more of them to learn from
   const intent = !intents && r() < 0.22 ? "ask" : !intents && r() < 0.06 ? "mark" : names[rnd(r, names.length)];
-  const lang = r() < 0.6 ? "es" : "en";
-  const list = T[intent][lang] || T[intent].es;
+  // Spanish and English most, then French, German, Italian and Portuguese
+  const x = r(), lang = x < 0.42 ? "es" : x < 0.66 ? "en" : x < 0.75 ? "fr" : x < 0.84 ? "de" : x < 0.92 ? "it" : "pt";
+  const list = (T[intent][lang] || (T_MULTI[intent] && T_MULTI[intent][lang]) || T[intent].es);
   let text = expand(list[rnd(r, list.length)], r).replace(/\s+/g, " ").replace(/\s+([?.!,])/g, "$1").trim();
   text = text.replace(/^¿?\s*/, (m) => m).replace(/^(.*)$/, (s) => (s.includes("?") && !s.includes("¿") && lang === "es" && r() < 0.5 ? "¿" + s : s));
+  // "¿cómo puedo ...?", "how do I ...?": a question about how to do the same thing (it means the same)
+  if (intent !== "ask" && !["tasks", "recall", "stats", "remember", "forget"].includes(intent) && r() < 0.07) {
+    const HOW = { es: ["¿cómo puedo ", "¿cómo se puede ", "¿cómo hago para "], en: ["how do i ", "how can i ", "how to "], fr: ["comment puis-je ", "comment faire pour "], de: ["wie kann ich "], it: ["come posso ", "come si fa a "], pt: ["como posso ", "como faço para "] }[lang];
+    text = HOW[rnd(r, HOW.length)] + text.replace(/^[¿¡]/, "").replace(/^(por favor|please|oye|bindex,|venga|vale,|porfa|no,|no\.|ahora|bueno,|a ver,|hola,|hey|ok|now|hi,|so|puedes|podrías|me puedes|me podrías|can you|could you|would you|quiero que|necesito que|i want you to|i need you to)\s+/i, "").replace(/[.!]?$/, "?");
+  }
   if (noise) text = noisy(text, r, noise);
   const docOpen = r() < 0.6, bookOpen = docOpen || r() < 0.5;
   return { text, intent, lang, ctx: { docOpen, bookOpen, files: FILES, books: BOOKS } };

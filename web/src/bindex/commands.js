@@ -8,7 +8,7 @@ import { call } from "../engine/client.js";
 import { pagesOf } from "./library.js";
 import { fold } from "./text.js";
 import { S, SN, sayLoc } from "./say.js";
-import { uniqueName, cleanName, isPaged } from "../util.js";
+import { uniqueName, cleanName, isPaged, fmtSize } from "../util.js";
 
 const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
 const esc = (s) => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -557,6 +557,49 @@ const FN = {
     if (x.f.id !== currentFile.value?.id) openBook(x.b.id, x.f.id, 0);
     tool.value = "edit";
     say(up, S("Ready: tap the paragraph you want to change in \"{0}\" and write the new words. Undo (Ctrl+Z) brings the old ones back.", x.f.name));
+  },
+
+  // questions about the library itself: how many documents, pages or books; the list of them; the biggest, the newest
+  async stats(sk, { text, up }) {
+    const t = sk.t, sl = sk.slots || {};
+    const count = /\b(cuantos|cuantas|how many|combien|wie viele|wieviele|quanti|quante|quantos|quantas|numero de|number of|anzahl)\b/.test(t);
+    const pagesQ = /\b(paginas|hojas|pages|seiten|pagine|folhas)\b/.test(t);
+    const booksQ = /\b(libros|carpetas|archivadores|books|folders|livres|dossiers|bucher|buecher|ordner|libri|cartelle|livros|pastas)\b/.test(t);
+    const big = /\b(mas grande|mas pesado|biggest|largest|plus gros|plus lourd|grosste|groesste|piu grande|piu pesante|maior|mais pesado)\b/.test(t);
+    const newest = /\b(mas reciente|mas nuevo|newest|latest|plus recent|neueste|piu recente|mais recente)\b/.test(t);
+    const oldest = /\b(mas antiguo|mas viejo|oldest|plus ancien|alteste|aelteste|piu vecchio|mais antigo)\b/.test(t);
+    const L = sayLoc();
+    if (pagesQ && !booksQ) {
+      const x = docFor(text, sl);
+      if (x) {
+        const d = await getDoc(x.f).catch(() => null);
+        const n = d ? d.pages.length : (await pagesOf(x.f).catch(() => [])).length;
+        say(up, SN(n, "\"{0}\" has {1} page.", "\"{0}\" has {1} pages.", base(x.f.name), n), { hits: [{ f: x.f.id, b: x.b.id, fn: x.f.name, p: 0, t: "" }] });
+        return;
+      }
+    }
+    const wholeLib = /\b(biblioteca|library|bibliotheque|bibliothek|en total|in total|au total|insgesamt|in tutto|no total|tengo|tienes|do i have|i have|j ai|ai je|habe ich|ho|tenho)\b/.test(t) && !sl.thisBook && !sl.bookName;
+    if (booksQ && (wholeLib || !sl.thisBook)) {
+      const list = books.value;
+      const docs = list.reduce((a, b) => a + b.files.length, 0);
+      const lead = SN(list.length, "You have {0} book, with {1} documents in all.", "You have {0} books, with {1} documents in all.", list.length, docs);
+      say(up, count ? lead : lead + "\n" + list.slice(0, 40).map(b => "• " + b.name + " (" + b.files.length + ")").join("\n") + (list.length > 40 ? "\n" + S("and {0} more", list.length - 40) : ""));
+      return;
+    }
+    const book = wholeLib ? null : bookFor(text, sl);
+    const files = book ? book.files : books.value.flatMap(b => b.files);
+    const where = book ? book.name : S("All books");
+    if (big || newest || oldest) {
+      const at = (f) => Date.parse(f.modified || f.created || 0) || 0;
+      const f = [...files].sort((a, b) => big ? (b.size || 0) - (a.size || 0) : newest ? at(b) - at(a) : at(a) - at(b))[0];
+      if (!f) { say(up, S("There is nothing for this report in {0}.", where)); return; }
+      const bk = books.value.find(b => b.files.some(y => y.id === f.id));
+      const what = big ? fmtSize(f.size || 0) : (at(f) ? new Date(at(f)).toLocaleDateString(L) : "");
+      say(up, S(big ? "The biggest document: \"{0}\" ({1})." : newest ? "The newest document: \"{0}\" ({1})." : "The oldest document: \"{0}\" ({1}).", f.name, what), bk ? { hits: [{ f: f.id, b: bk.id, fn: f.name, p: 0, t: "" }] } : {});
+      return;
+    }
+    const lead = SN(files.length, "\"{0}\" has {1} document.", "\"{0}\" has {1} documents.", where, files.length);
+    say(up, count ? lead : lead + "\n" + files.slice(0, 40).map(f => "• " + f.name).join("\n") + (files.length > 40 ? "\n" + S("and {0} more", files.length - 40) : ""));
   },
 
   async undo(sk, { up }) {

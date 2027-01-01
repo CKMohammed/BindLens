@@ -11,7 +11,7 @@ const SURE = 0.55, UNSURE = 0.2;
 
 function context(prev) {
   const files = [], names = [];
-  for (const b of books.value) { names.push(b.name); for (const f of b.files) if (files.length < 4000) files.push(f.name); }
+  for (const b of books.value) { names.push(b.name); for (const f of b.files) files.push(f.name); }
   return {
     docOpen: view.value === "book" && !!currentFile.value, bookOpen: view.value === "book" && !!currentBook.value,
     files, books: names, prev: prev ? { intent: prev.u ? prev.u.intent : "ask", slots: prev.u ? prev.u.slots : null, text: prev.text } : null,
@@ -21,7 +21,7 @@ function context(prev) {
 // a follow-up keeps what was said before, with what is new ("y en rojo": the same dates, now red)
 function withBefore(u, prev) {
   const a = prev && prev.u && prev.u.slots;
-  if (!a || !u.followUp) return u;
+  if (!a || !u.followUp || ["stats", "ask", "tasks", "recall"].includes(u.intent)) return u;
   const s = { ...u.slots };
   const hadKind = !!s.kind;
   for (const k of ["kind", "kinds", "docName", "bookName", "thisDoc", "thisBook", "all", "destBook", "title", "newName", "sortKey", "tool"]) if ((!s[k] || (Array.isArray(s[k]) && !s[k].length)) && a[k]) s[k] = a[k];
@@ -33,7 +33,7 @@ function withBefore(u, prev) {
   return { ...u, slots: s };
 }
 
-const AI_LIST = "edit_text (change the words of a page), ask (a question or a search about the documents, a summary, a report, a translation), mark (highlight/underline words, dates, amounts), unmark (take marks away), remind (a reminder or task), tasks (show tasks), remember, recall (what do you remember), forget, compare (two documents), quiz (a test to study), cover (a cover page), contents (a contents page), blank (add blank pages), delete_page, extract (pages to a new PDF), rotate (turn pages), merge (a book in one PDF), split (one PDF per page), compress (make smaller), share (send), sort (the documents of a book), move (a document to another book), rename, color (of a book), newbook, open (a document or book), goto (a page), watermark, status (checked, signed, done...), note (a sticky note), stamp, print, sign, scan, write (a letter, an email...), undo, settings";
+const AI_LIST = "stats (how many documents, pages or books; the list of them; the biggest or newest), edit_text (change the words of a page), ask (a question or a search about the documents, a summary, a report, a translation), mark (highlight/underline words, dates, amounts), unmark (take marks away), remind (a reminder or task), tasks (show tasks), remember, recall (what do you remember), forget, compare (two documents), quiz (a test to study), cover (a cover page), contents (a contents page), blank (add blank pages), delete_page, extract (pages to a new PDF), rotate (turn pages), merge (a book in one PDF), split (one PDF per page), compress (make smaller), share (send), sort (the documents of a book), move (a document to another book), rename, color (of a book), newbook, open (a document or book), goto (a page), watermark, status (checked, signed, done...), note (a sticky note), stamp, print, sign, scan, write (a letter, an email...), undo, settings";
 
 export async function understand(text, { prev = null, force = null, signal, ai = true } = {}) {
   let u = parse(text, context(prev));
@@ -57,7 +57,7 @@ export async function understand(text, { prev = null, force = null, signal, ai =
   const CHANGE = ["edit_text", "unmark", "cover", "contents", "blank", "delete_page", "extract", "rotate", "merge", "split", "compress", "share", "sort", "move", "rename", "color", "newbook", "watermark", "status", "note", "stamp", "undo"];
   if (!force && !u.byAI && CHANGE.includes(u.intent) && (!acted || (RISKY.includes(u.intent) && u.conf < 0.72))) u = { ...u, conf: Math.min(u.conf, SURE - 0.01), unsure: true };
   // a question ("¿tiene firma este documento?") is answered, unless Bindex is quite sure it asks for something to be done
-  const QOK = ["ask", "tasks", "recall", "settings", "compare"];
+  const QOK = ["ask", "tasks", "recall", "settings", "compare", "stats"];
   if (!force && !u.byAI && u.flags && u.flags.question && !u.flags.can && !QOK.includes(u.intent) && u.conf < 0.8) u = { ...u, conf: Math.min(u.conf, SURE - 0.01), unsure: true };
   // what some need to be done at all: a page to go to, a colour, a book to move to
   const NEEDS = { goto: (s) => s.pages || /\b(final|end|principio|inicio|start|beginning)\b/.test(fold(text)), color: (s) => s.color, move: (s) => s.destBook || s.bookName };

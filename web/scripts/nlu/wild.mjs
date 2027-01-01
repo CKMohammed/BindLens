@@ -194,7 +194,7 @@ export const WILD = [
   // questions and content requests (must stay questions)
   ["¿qué dice la portada?", "ask"],
   ["¿en qué página está el índice?", "ask"],
-  ["¿cuántas páginas tiene este documento?", "ask"],
+  ["¿cuántas páginas tiene este documento?", "stats"],
   ["¿cuándo vence el seguro del coche?", "ask"],
   ["¿cuánto cuesta la limpieza?", "ask"],
   ["¿quién firmó el contrato?", "ask"],

@@ -94,5 +94,7 @@ export const WILD3 = [
   ["explain the penalty clause", "ask"],
   ["translate this contract to english", "ask"],
   ["informe de vencimientos", "ask"],
+  ["¿cuántos documentos hay en este libro?", "stats"],
+  ["¿qué libros tengo?", "stats"],
   ["lista de gastos de octubre", "ask"],
 ];

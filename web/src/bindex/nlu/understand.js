@@ -10,7 +10,7 @@ import { MODEL } from "./model.js";
 
 export const INTENTS = ["ask", "mark", "unmark", "remind", "tasks", "remember", "recall", "forget", "compare", "quiz", "cover", "contents", "blank",
   "delete_page", "extract", "rotate", "merge", "split", "compress", "share", "sort", "move", "rename", "color", "newbook", "open", "goto", "watermark",
-  "status", "note", "stamp", "print", "sign", "scan", "write", "undo", "settings", "edit_text"];
+  "status", "note", "stamp", "print", "sign", "scan", "write", "undo", "settings", "edit_text", "stats"];
 
 // ---------- 1. the words
 const TOKEN = /[\p{L}\p{N}]+(?:[\/.:,\-][\p{L}\p{N}]+)*|[%€$]/gu;
@@ -22,7 +22,9 @@ function quotedOf(raw) {
 }
 export function tokensOf(raw) {
   const { text, quoted } = quotedOf(raw);
-  const clean = text.replace(/['’]/g, "");
+  const clean = text.replace(/\b(l|d|qu|c|j|n|s|m|t|un|dell|all|nell|sull|dall|quell|quest|po)['’](?=\p{L})/giu, "$1 ").replace(/['’]/g, "")
+    // French and Portuguese verbs with their little words after a dash: "tourne-la", "rappelle-moi", "gira-a", "dá-me"
+    .replace(/(\p{L})-(la|le|les|lo|li|moi|toi|lui|nous|vous|leur|y|en|a|o|as|os|me|te|se|lhe|lhes|nos|mi|ti|ci|vi|si|ne|tu|vos)\b/giu, "$1 $2");
   const rawToks = clean.match(TOKEN) || [];
   return { toks: rawToks.map(r => ({ raw: r, n: fold(r) })), quoted };
 }
@@ -111,19 +113,62 @@ function matchName(ns, name, unique) {
   const need = ws.length <= 2 ? ws.length : Math.ceil(ws.length * 0.6);
   // fewer words, but words found in this name only ("the lease", "service agreement"): a weaker match, the more the better
   if (got < need) {
-    const ok = unique && at.length && at.every(k => unique(ws.find(w => ns[k] === w || dist(ns[k], w, 1) <= 1)));
+    const word = (k) => ws.find(w => ns[k] === w || dist(ns[k], w, 1) <= 1);
+    // all found words are in this name only, or a number in this name only and another of its words ("Lease 1777")
+    const ok = unique && at.length && (at.every(k => unique(word(k))) || (got >= 2 && at.some(k => /^\d{2,}$/.test(ns[k]) && unique.num(ns[k]))));
     return ok ? { score: 0.56 + 0.05 * got + Math.min(0.03, ns[at[0]].length / 300), at, weak: true } : { score: 0, at: [] };
   }
-  if (ws.length === 1 && (COMMON.has(ws[0]) || ws[0].length < 3)) return { score: 0, at: [] };
-  return { score: got / ws.length + got * 0.1 + (ws.join(" ").length / 100), at };
+  if (ws.length === 1 && (STOPN.has(ws[0]) || GENERICN.has(ws[0]) || ws[0].length < 3)) return { score: 0, at: [] };
+  // a number of the request that is in the name ("Factura 1500") makes it that one; a name with other numbers, less so
+  const nums = ns.filter(n => /^\d{2,}$/.test(n)), wn = ws.filter(w => /^\d{2,}$/.test(w));
+  const numBonus = nums.length && wn.length ? (wn.some(w => nums.includes(w)) ? 0.35 : -0.3) : 0;
+  return { score: got / ws.length + got * 0.1 + (ws.join(" ").length / 100) + numBonus, at };
+}
+// an index of the names, made once for a list (a library of a million documents is searched in a moment):
+// each word -> the names that have it, how many names have it, and the words by their first two letters
+const IDX = new Map();
+function indexOf(names) {
+  const sig = names.length + "|" + names[0] + "|" + names[names.length >> 1] + "|" + names[names.length - 1];
+  let x = IDX.get(sig);
+  if (x) return x;
+  x = { words: new Map(), count: new Map(), byPre: new Map() };
+  names.forEach((name, i) => {
+    for (const w of new Set(nameWords(name))) {
+      let l = x.words.get(w); if (!l) { l = []; x.words.set(w, l); const p = w.slice(0, 2); let b = x.byPre.get(p); if (!b) x.byPre.set(p, b = []); b.push(w); }
+      l.push(i);
+      x.count.set(w, (x.count.get(w) || 0) + 1);
+    }
+  });
+  if (IDX.size > 6) IDX.clear();
+  IDX.set(sig, x);
+  return x;
 }
 function bestName(ns, names, quoted, not) {
-  let best = null;
+  if (!names || !names.length) return null;
+  const ix = indexOf(names);
+  const count = ix.count;
   // a word found in one name only, long and not a usual word ("lease", "caldera"): enough to name it
-  const count = new Map();
-  for (const name of names || []) for (const w of new Set(nameWords(name))) count.set(w, (count.get(w) || 0) + 1);
   const unique = (w) => w && w.length >= 4 && !/^\d+$/.test(w) && !GENERICN.has(w) && count.get(w) === 1 && !Object.values(CONCEPTS).some(d => d.re && d.re.test(w));
-  for (const name of names || []) {
+  unique.num = (w) => count.get(w) === 1;
+  // the names that share a word with the request (or with what is quoted), the same or written a little wrong;
+  // the rarest words first ("1777", "caldera"), and a word in thousands of names only counts for the names found
+  const words = [...new Set([...ns, ...quoted.flatMap(q => nameWords(q))])].filter(n => n && (n.length >= 2 || /\d/.test(n)));
+  const lists = words.map(n => {
+    const near = [n];
+    if (n.length >= 4 && !/\d/.test(n)) for (const w of ix.byPre.get(n.slice(0, 2)) || []) if (w !== n && Math.abs(w.length - n.length) <= 1 && w.length >= 5 && !/\d/.test(w) && dist(n, w, 1) <= 1) near.push(w);
+    const l = near.flatMap(w => ix.words.get(w) || []);
+    return l;
+  }).filter(l => l.length).sort((a, b) => a.length - b.length);
+  const cand = new Map();
+  for (const l of lists) {
+    const open = cand.size < 3000;
+    for (const i of l) { const c = cand.get(i); if (c != null) cand.set(i, c + 1); else if (open) cand.set(i, 1); }
+  }
+  // the most promising first, and not too many
+  const order = [...cand.entries()].sort((a, b) => b[1] - a[1]).slice(0, 300).map(([i]) => i);
+  let best = null;
+  for (const i of order) {
+    const name = names[i];
     if (not && name === not) continue;
     const fq = quoted.map(fold), fn = fold(name.replace(/\.[a-z0-9]{2,5}$/i, ""));
     let r = fq.some(q => q === fn || q === fold(name)) ? { score: 9, at: [] } : fq.some(q => q.length > 2 && fn.includes(q)) ? { score: 5, at: [] } : matchName(ns, name, unique);
@@ -134,45 +179,59 @@ function bestName(ns, names, quoted, not) {
 
 // ---------- 4. the details
 const numOf = (n) => (/^\d{1,4}$/.test(n) ? +n : NUMWORDS[n] != null ? NUMWORDS[n] : null);
+// the word for a page, in every language
+const PG = "paginas?|pags?|hojas?|pages?|pp?|pg|seiten?|blatt|blatter|pagine|fogli|foglio|folhas?|feuilles?";
+const PG1 = "pagina|pag|hoja|page|pg|p|seite|blatt|foglio|folha|feuille";
+const ORDW = "primera|primer|segunda|tercera|cuarta|quinta|sexta|septima|octava|novena|decima|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|premiere|deuxieme|troisieme|erste|ersten|zweite|zweiten|dritte|dritten|prima|seconda|terza|primeira|terceira";
+const RE_ALLP = /\b(todas las (paginas|hojas)|todo el documento|documento entero|cada pagina|every page|all (the )?pages|whole document|each page|todas ellas|all of them|toutes les pages|chaque page|tout le document|alle seiten|jede seite|ganze dokument|tutte le pagine|ogni pagina|tutto il documento|todas as paginas|cada pagina|todo o documento)\b/;
+const RE_RANGE = new RegExp(String.raw`\b(?:${PG}|de la|from|von|dalla|da|de)\s*(\d{1,4})\s*(?:-|a|al|hasta|to|through|until|y la|a la|bis|alla|ate|e la)\s*(\d{1,4})\b`);
+const RE_LIST = new RegExp(String.raw`\b(?:${PG})\s+((?:\d{1,4}\s*(?:,|y|and|e|et|und)?\s*){2,})`);
+const RE_ONE = new RegExp(String.raw`\b(?:${PG1})\s*(?:numero|number|nummer|n|no|nr|nº)?\s*(\d{1,4})\b`);
+const RE_ORDP = new RegExp(String.raw`\b(${ORDW})\s+(?:${PG1}|pagina|hoja|page|sheet)\b`);
+const RE_PORD = new RegExp(String.raw`\b(?:${PG1})\s+(${ORDW})\b`);
 function pagesOf(ns, tags) {
   const s = ns.join(" ");
   let m;
-  if (/\b(todas las (paginas|hojas)|todo el documento|documento entero|cada pagina|every page|all (the )?pages|whole document|each page|todas ellas|all of them)\b/.test(s)) return { type: "all" };
-  if ((m = /\b(?:paginas?|pags?|hojas?|pages?|pp?|de la|from)\s*(\d{1,4})\s*(?:-|a|al|hasta|to|through|until|y la|a la)\s*(\d{1,4})\b/.exec(s)) || (m = /\b(\d{1,4})-(\d{1,4})\b/.exec(s))) {
+  if (RE_ALLP.test(s)) return { type: "all" };
+  if ((m = RE_RANGE.exec(s)) || (m = /\b(\d{1,4})-(\d{1,4})\b/.exec(s))) {
     const a = +m[1], b = +m[2]; if (b >= a && b - a < 2000) return { type: "list", list: Array.from({ length: b - a + 1 }, (_, i) => a + i) };
   }
-  if ((m = /\b(?:paginas|pages|hojas)\s+((?:\d{1,4}\s*(?:,|y|and|e)?\s*){2,})/.exec(s))) { const list = m[1].match(/\d{1,4}/g).map(Number); if (list.length > 1) return { type: "list", list }; }
-  if ((m = /\b(?:pagina|pag|hoja|page|pg|p)\s*(?:numero|number|n|no|nº)?\s*(\d{1,4})\b/.exec(s)) || (m = /\b(?:la|the)\s+(\d{1,4})\b(?!\s*(?:de|of)\s+\p{L}+\s+de)/u.exec(s))) return { type: "list", list: [+m[1]] };
-  if ((m = /\b(primera|primer|segunda|tercera|cuarta|quinta|sexta|septima|octava|novena|decima|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+(?:pagina|hoja|page|sheet)\b/.exec(s)) || (m = /\b(?:pagina|hoja|page)\s+(primera|segunda|tercera|first|second|third)\b/.exec(s))) return { type: "list", list: [ORDINALS[m[1]]] };
-  if (/\b(penultima|second to last|next to last)\s*(pagina|hoja|page)?\b/.test(s)) return { type: "last", back: 1 };
-  if (/\b(ultima|last)\s+(pagina|hoja|page|sheet)\b|\b(pagina|hoja|page) (final|ultima|last)\b/.test(s)) return { type: "last", back: 0 };
-  if (/\b(esta pagina|esta hoja|pagina actual|la actual|this page|current page|the page i am on|la pagina en la que estoy)\b/.test(s)) return { type: "current" };
+  if ((m = RE_LIST.exec(s))) { const list = m[1].match(/\d{1,4}/g).map(Number); if (list.length > 1) return { type: "list", list }; }
+  if ((m = RE_ONE.exec(s)) || (m = /\b(?:la|the|le|die|der|a)\s+(\d{1,4})\b(?!\s*(?:de|of)\s+\p{L}+\s+de)/u.exec(s))) return { type: "list", list: [+m[1]] };
+  if ((m = RE_ORDP.exec(s)) || (m = RE_PORD.exec(s))) return { type: "list", list: [ORDINALS[m[1]] || 1] };
+  if (/\b(penultima|second to last|next to last|avant derniere|vorletzte|penultima)\s*(pagina|hoja|page|seite)?\b/.test(s)) return { type: "last", back: 1 };
+  if (/\b(ultima|last|derniere|letzte|letzten)\s+(pagina|hoja|page|sheet|seite|blatt|foglio|folha|feuille)\b|\b(pagina|hoja|page|seite) (final|ultima|last)\b/.test(s)) return { type: "last", back: 0 };
+  if (/\b(esta pagina|esta hoja|pagina actual|la actual|this page|current page|the page i am on|la pagina en la que estoy|cette page|diese seite|dieser seite|questa pagina|esta pagina|nesta pagina)\b/.test(s)) return { type: "current" };
   if (/\b(pares|even)\s*(paginas|pages)?\b|\b(paginas|pages) (pares|even)\b/.test(s)) return { type: "even" };
   if (/\b(impares|odd)\s*(paginas|pages)?\b|\b(paginas|pages) (impares|odd)\b/.test(s)) return { type: "odd" };
   return null;
 }
-const ORD = "primera|primer|primero|segunda|segundo|tercera|tercero|cuarta|quinta|first|second|third|fourth|fifth";
+const ORD = "primera|primer|primero|segunda|segundo|tercera|tercero|cuarta|quinta|first|second|third|fourth|fifth|premiere|deuxieme|troisieme|erste|ersten|zweite|zweiten|dritte|dritten|prima|primo|seconda|terza|primeira|terceira";
+const AFTER = "despues de|tras|detras de|a continuacion de|after|apres|apres la|nach|nach der|hinter|dopo|dopo la|depois de|depois da|apos|apos a";
+const BEFORE = "antes de|delante de|before|avant|avant la|vor|vor der|prima di|prima della|antes da";
+const ART = "(?:la\\s+|el\\s+|the\\s+|le\\s+|der\\s+|a\\s+|il\\s+)?";
 function posOf(s) {
   let m;
-  if ((m = new RegExp(String.raw`\b(?:despues de|tras|detras de|a continuacion de|after)\s+(?:la\s+|el\s+|the\s+)?(?:pagina\s+|page\s+|hoja\s+)?(${ORD})\b`).exec(s))) return { at: "after", page: ORDINALS[m[1]] || 1 };
-  if ((m = new RegExp(String.raw`\b(?:antes de|delante de|before)\s+(?:la\s+|el\s+|the\s+)?(?:pagina\s+|page\s+|hoja\s+)?(${ORD})\b`).exec(s))) return { at: "before", page: ORDINALS[m[1]] || 1 };
-  if (/\b(?:despues de|tras|detras de|after)\s+(?:la\s+|the\s+)?(?:ultima|last)\b/.test(s)) return { at: "end" };
-  if ((m = /\b(?:despues de|tras|detras de|a continuacion de|after)\s+(?:la\s+|the\s+)?(?:pagina|page|hoja|pag)?\s*(\d{1,4})\b/.exec(s))) return { at: "after", page: +m[1] };
-  if ((m = /\b(?:antes de|delante de|before)\s+(?:la\s+|the\s+)?(?:pagina|page|hoja|pag)?\s*(\d{1,4})\b/.exec(s))) return { at: "before", page: +m[1] };
-  if (/\b(al principio|al inicio|al comienzo|delante|de primera|en primer lugar|como primera|at the (start|beginning|front|top)|in front|first page|primera pagina|la primera|first)\b/.test(s)) return { at: "start" };
-  if (/\b(al final|detras|al fondo|ultima pagina|como ultima|at the (end|back|bottom)|last page|la ultima)\b/.test(s)) return { at: "end" };
+  if ((m = new RegExp(String.raw`\b(?:${AFTER})\s+${ART}(?:${PG1}\s+)?(${ORD})\b`).exec(s))) return { at: "after", page: ORDINALS[m[1]] || 1 };
+  if ((m = new RegExp(String.raw`\b(?:${BEFORE})\s+${ART}(?:${PG1}\s+)?(${ORD})\b`).exec(s))) return { at: "before", page: ORDINALS[m[1]] || 1 };
+  if (new RegExp(String.raw`\b(?:${AFTER})\s+${ART}(?:ultima|last|derniere|letzten|letzte)\b`).test(s)) return { at: "end" };
+  if ((m = new RegExp(String.raw`\b(?:${AFTER})\s+${ART}(?:${PG1})?\s*(\d{1,4})\b`).exec(s))) return { at: "after", page: +m[1] };
+  if ((m = new RegExp(String.raw`\b(?:${BEFORE})\s+${ART}(?:${PG1})?\s*(\d{1,4})\b`).exec(s))) return { at: "before", page: +m[1] };
+  if (/\b(al principio|al inicio|al comienzo|delante|de primera|en primer lugar|como primera|at the (start|beginning|front|top)|in front|first page|primera pagina|la primera|first|au debut|en premier|en tete|am anfang|ganz vorne|zuerst|vorne|all inizio|per prima|in cima|no inicio|no comeco|a frente|em primeiro|premiere page|erste seite|prima pagina|primeira pagina)\b/.test(s)) return { at: "start" };
+  if (/\b(al final|detras|al fondo|ultima pagina|como ultima|at the (end|back|bottom)|last page|la ultima|a la fin|en dernier|am ende|ganz hinten|hinten|alla fine|in fondo|no fim|no final|em ultimo|derniere page|letzte seite)\b/.test(s)) return { at: "end" };
   return null;
 }
 function countOf(s) {
-  const m = /\b(\d{1,2}|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:paginas?|hojas?|pages?|sheets?|preguntas|questions)\b/.exec(s);
+  const m = new RegExp(String.raw`\b(\d{1,2}|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|one|two|three|four|five|six|seven|eight|nine|ten|${Object.keys(NUMWORDS).filter(k => k.length > 2).join("|")})\s+(?:${PG}|sheets?|preguntas|questions|fragen|domande|perguntas)\b`).exec(s);
   return m ? numOf(m[1]) : null;
 }
 const KINDS = [["dates", "K_DATE"], ["money", "K_MONEY"], ["emails", "K_EMAIL"], ["phones", "K_PHONE"], ["iban", "K_IBAN"], ["percent", "K_PERCENT"]];
-const STATUS = [[/\b(revisad|comprobad|verificad|checked|reviewed|verified|por revisar|to check)/, "Checked"], [/\b(firmad|signed)/, "Signed"],
-  [/\b(hech|terminad|completad|acabad|done|finished|complete|leid\w|read\b)/, "Done"], [/\b(urgente|urgent)/, "Urgent"], [/\b(esperando|en espera|waiting|on hold)/, "Waiting"], [/\b(pendiente|pending)/, "Pending"]];
-const PANELS = [[/\b(imprim|print)/, "print"], [/\b(firm|sign)/, "signature"], [/\b(escane|digitaliz|scan)/, "scan"], [/\b(plantilla|template)/, "templates"],
-  [/\b(ajustes|configuracion|opciones|settings|preferences)/, "settings"], [/\b(versiones|historial|versions|history)/, "versions"], [/\b(contrasena|password|proteg|protect)/, "protect"],
-  [/\b(escrib|redact|write|draft|compose)/, "write"]];
+const STATUS = [[/\b(revisad|comprobad|verificad|checked|reviewed|verified|por revisar|to check|verifie|gepruft|geprueft|controllat|verificat)/, "Checked"], [/\b(firmad|signed|signe\b|signee|unterschrieben|firmat|assinad)/, "Signed"],
+  [/\b(hech|terminad|completad|acabad|done|finished|complete|leid\w|read\b|fait\b|faite|termine\b|terminee|erledigt|fertig|fatt[oa]|completat|feit[oa]|concluid)/, "Done"], [/\b(urgente|urgent|dringend)/, "Urgent"],
+  [/\b(esperando|en espera|waiting|on hold|en attente|wartend|in attesa|em espera)/, "Waiting"], [/\b(pendiente|pending|ausstehend|pendente|en cours)/, "Pending"]];
+const PANELS = [[/\b(imprim|print|drucke|stampa)/, "print"], [/\b(firm|sign|unterschr|assin)/, "signature"], [/\b(escane|digitaliz|scan|numeris)/, "scan"], [/\b(plantilla|template|modele|vorlage|modell|modelo)/, "templates"],
+  [/\b(ajustes|configuracion|opciones|settings|preferences|parametres|reglages|einstellungen|impostazioni|definicoes|configuracoes)/, "settings"], [/\b(versiones|historial|versions|history|versionen|versioni|versoes)/, "versions"],
+  [/\b(contrasena|password|proteg|protect|mot de passe|passwort|senha)/, "protect"], [/\b(escrib|redact|write|draft|compose|ecri|redig|schreib|verfass|scriv|escrev|redij)/, "write"]];
 
 // the words that are left: what to mark or look for ("resalta presupuesto en amarillo" -> presupuesto)
 const FILL = /^(no|vale|ok|bueno|pues|venga|oye|porfa|favor|por|please|todas?|todos?|ellas|ellos|las|los|el|la|lo|de|del|en|con|y|and|the|a|an|in|on|of|with|all|every|each|it|them|me|mis|my|tu|you|yourself|mismo|misma|ya|ahora|now|hazlo|do|aqui|here|donde|where|que|pone|dice|aparece|sale|says|appears|vez|veces|time|times|cada|palabra|palabras|word|words|texto|text|frase|phrase|color|colour|documento|pdf|archivo|libro|document|file|book|este|esta|this|these|estas|estos|para|for|to|al|un|una|otra|another|nuevo|nueva|new|de nuevo|also|tambien|too|quiero|necesito|want|need|puedes|podrias|can|could|would|will|mi|tus|su|sus|i|id|like|gustaria|seria|si|if|is|are|esta|hay|there|for|me)$/;
@@ -196,11 +255,12 @@ function featuresOf(u, prev) {
   const cs = u.concepts;
   const acts = [...cs].filter(c => c.startsWith("A_"));
   const objs = [...cs].filter(c => !c.startsWith("A_") && !["POLITE", "CAN", "Q_WORD"].includes(c));
+  for (const q of ["Q_COUNT", "Q_SUPER"]) if (cs.has(q)) for (const o of objs) if (o !== q) f.add("p:" + q + "|" + o);
   for (const c of cs) f.add("c:" + c);
   for (const a of acts) for (const o of objs) f.add("p:" + a + "|" + o);
   for (let i = 0; i < acts.length; i++) for (let j = i + 1; j < acts.length; j++) f.add("aa:" + [acts[i], acts[j]].sort().join("|"));
   f.add("fa:" + (u.firstAction || "none"));
-  for (const k of ["question", "can", "polite", "quoted", "pagenum", "count", "namedDoc", "namedBook", "destBook", "follow", "pron", "neg", "short", "long", "lead", "thisDoc", "thisBook", "color", "left", "kind", "pos", "docOpen", "bookOpen", "asStatus", "past", "distinct", "date"])
+  for (const k of ["question", "can", "polite", "quoted", "pagenum", "count", "namedDoc", "namedBook", "destBook", "follow", "pron", "neg", "short", "long", "lead", "thisDoc", "thisBook", "color", "left", "kind", "pos", "docOpen", "bookOpen", "asStatus", "past", "distinct", "date", "howto"])
     if (u.flags[k]) f.add("f:" + k);
   if (u.flags.question && u.firstAction) f.add("qa:" + u.firstAction);
   if (u.flags.can && u.firstAction) f.add("ca:" + u.firstAction);
@@ -225,13 +285,26 @@ function scores(feats) {
   return out;
 }
 
+// which language the words are in (it changes nothing in the meaning; it tells the model to trust the words less
+// where it has seen fewer examples)
+const LW = { fr: /^(le|les|des|du|une|est|sont|pour|avec|dans|sur|ce|cette|ces|je|tu|vous|moi|mes|mon|ma|tous|toutes|quoi|quel|quelle|quand|combien|comment|pourquoi|merci|stp|svp|fais|ajoute|supprime|surligne|souligne|cree|page|au|aux|et)$/,
+  de: /^(der|die|das|den|dem|des|ein|eine|einen|und|ist|sind|mit|fur|auf|im|in|von|zu|ich|du|mir|mich|bitte|danke|alle|diese|dieses|diesen|was|wann|wie|wo|wer|seite|seiten|datei|dokument|nicht)$/,
+  it: /^(il|lo|gli|della|delle|dei|degli|di|che|per|con|nel|nella|questo|questa|sono|mi|ti|tutti|tutte|cosa|quando|quanto|dove|chi|grazie|pagina|pagine|fammi|aggiungi|evidenzia|sottolinea|e|una|un)$/,
+  pt: /^(o|os|as|do|da|dos|das|um|uma|em|no|na|nos|nas|com|para|que|nao|voce|isso|isto|este|esta|todos|todas|quando|quanto|onde|quem|obrigado|obrigada|pagina|folha|arquivo|ficheiro|faz|faca|adicione|destaque|sublinhe)$/ };
+function langGuess(ns) {
+  let best = null, bn = 1;
+  for (const [l, re] of Object.entries(LW)) { const n = ns.filter(w => re.test(w)).length; if (n > bn) { bn = n; best = l; } }
+  return best;
+}
+
 // ---------- all of it
 // ctx: { docOpen, bookOpen, docName, bookName, files: [names], books: [names], prev: {intent, slots, text} }
 export function parse(text, ctx = {}) {
   const raw = String(text || "").trim();
   const { toks, quoted } = tokensOf(raw);
   // names of the person's things are not "put right"
-  const mine = new Set([...(ctx.files || []), ...(ctx.books || [])].flatMap(nameWords));
+  const fI = ctx.files && ctx.files.length ? indexOf(ctx.files) : null, bI = ctx.books && ctx.books.length ? indexOf(ctx.books) : null;
+  const mine = { has: (w) => !!((fI && fI.words.has(w)) || (bI && bI.words.has(w))) };
   const fixes = [];
   for (const t of toks) {
     if (mine.has(t.n) || /^qq\d+$/.test(t.n)) continue;
@@ -239,6 +312,8 @@ export function parse(text, ctx = {}) {
     if (w && w !== t.n) { fixes.push([t.n, w]); t.n = w; }
   }
   const tags = conceptsOf(toks);
+  const lg = langGuess(toks.map(t => t.n));
+  if (lg === "fr" || lg === "it" || lg === "pt" || lg === "de") toks.forEach((t, i) => { if (/^(une|un|una|uno|a|e|o|la|le|lo|de|da|do|di|des|die|das|der)$/.test(t.n)) for (const c of [...tags[i]]) if (c.startsWith("A_")) tags[i].delete(c); });
   const ns = toks.map(t => t.n), s = ns.join(" ");
   const concepts = new Set(tags.flatMap(x => [...x]));
   const firstAt = {};
@@ -249,7 +324,7 @@ export function parse(text, ctx = {}) {
   // which of their documents and books are named
   let doc = bestName(ns, ctx.files, quoted); const book = bestName(ns, ctx.books, quoted);
   const sEnd = s.replace(/(\s+(por favor|porfa|please|gracias|thanks|ya|ahora|now))+$/, "");
-  const tm = /\b(?:al libro|a la carpeta|al archivador|to the book|into the book|to the folder|into the folder|al|a|to|into|en el libro|en la carpeta|en|in|hacia|dentro de)\s+((?:\S+\s+){0,3}\S+)$/.exec(sEnd);
+  const tm = /\b(?:al libro|a la carpeta|al archivador|to the book|into the book|to the folder|into the folder|al|a|to|into|en el libro|en la carpeta|en|in|hacia|dentro de|dans le dossier|dans|vers|nach|in den|in die|ins|nel|nella|nello|in|para|no|na|para a pasta|na pasta)\s+((?:\S+\s+){0,3}\S+)$/.exec(sEnd);
   const tail = tm ? tm[1] : null;
   let dest = null;
   if (tail) {
@@ -280,7 +355,7 @@ export function parse(text, ctx = {}) {
   // the words to mark / find: quoted, else after "la palabra", "donde pone", else the words left
   let words = [...quoted];
   if (!words.length) {
-    const m = /\b(?:la palabra|las palabras|el texto|la frase|el nombre|word|words|phrase|the text|donde (?:pone|dice|aparece|sale)|cada vez que (?:aparece|sale|pone)|where it says|wherever it says|every time it says)\s+(.+?)(?:\s+(?:en|con|de|in|with|on)\s+(?:color\s+)?(?:amarill\w*|verde|azul|roj\w*|rosa|naranja|morad\w*|lila|yellow|green|blue|red|pink|orange|purple|este|esta|todo|todos|this|all|every)\b.*)?$/.exec(s);
+    const m = /\b(?:la palabra|las palabras|el texto|la frase|el nombre|word|words|phrase|the text|donde (?:pone|dice|aparece|sale)|cada vez que (?:aparece|sale|pone)|where it says|wherever it says|every time it says|le mot|les mots|la phrase|ou il est ecrit|das wort|die worter|den text|wo steht|la parola|le parole|dove dice|dove c e scritto|a palavra|as palavras|onde diz|onde aparece)\s+(.+?)(?:\s+(?:en|con|de|in|with|on|dans|avec|mit|im|nel|con|com|no|na)\s+(?:color\s+)?(?:amarill\w*|verde|azul|roj\w*|rosa|naranja|morad\w*|lila|yellow|green|blue|red|pink|orange|purple|jaune|vert|bleu|rouge|gelb|grun|blau|rot|giallo|blu|rosso|amarelo|vermelho|este|esta|todo|todos|this|all|every|ce|cette|diesem|dieser|questo|questa)\b.*)?$/.exec(s);
     if (m) {
       const a = ns.indexOf(m[1].split(" ")[0]);
       words = [toks.slice(a, a + m[1].split(" ").length).map(t => t.raw).join(" ")];
@@ -295,13 +370,13 @@ export function parse(text, ctx = {}) {
     w = w.replace(/(\s+(puedes|podrias|podrías|puede|vale|ok|okay|ya|ahora|now|porfa|pls|si puedes|can you|could you|thanks))+\s*$/i, "").trim();
     return w && !/^qq\d+$/.test(w) ? w : null; };
   const q0 = quoted[0] || null;
-  slots.title = q0 || after(/\b(?:titulad[oa]|con (?:el )?titulo|de titulo|que (?:se llame|ponga|diga)|titled|called|named|saying|that says|with the title)\s*/);
-  slots.newName = q0 || after(/\b(?:renombra\w*|rename\w*|llamalo|llamala|nombre|name)\b.*?\b(?:a|como|por|to|as|en)\s+/) || after(/\b(?:que se llame|llamado|llamada|called|named)\s+/);
-  slots.note = q0 || after(/\b(?:que (?:diga|ponga)|diciendo|con el texto|que dice|saying|that says|with the text|with the words)\s*:?\s*/) || ((/:\s*(.{2,300})$/.exec(raw) || [])[1] || "").trim() || null;
-  slots.sortKey = /\b(tamano|peso|size|bigger|largest|grandes|pesan)\b/.test(s) ? "size" : /\b(fecha|reciente|recientes|nuevo|nuevos|antiguo|antiguos|viejo|date|recent|newest|oldest|latest|modif\w*|cronologic\w*|chronolog\w*)\b/.test(s) ? "date" : /\b(tipo|clase|type|kind|extension|formato|format)\b/.test(s) ? "type" : "name";
-  slots.newest = /\b(recientes?|nuevos? primero|mas nuevo|mas recientes?|ultimos? primero|newest|latest|most recent|recent first)\b/.test(s);
-  slots.reverse = /\b(inverso|al reves|descendente|reverse|descending|z a la a|z to a|de la z)\b/.test(s);
-  slots.dir = /\b(izquierda|left|antihorario|anticlockwise|counterclockwise|counter clockwise)\b/.test(s) ? -90 : /\b(180|al reves|boca abajo|upside down|media vuelta|vuelta entera)\b/.test(s) ? 180 : 90;
+  slots.title = q0 || after(/\b(?:titulad[oa]|con (?:el )?titulo|de titulo|que (?:se llame|ponga|diga)|titled|called|named|saying|that says|with the title|intitule\w?|avec le titre|qui dit|mit dem titel|mit titel|der heisst|intitolat\w|con il titolo|che dice|com o titulo|intitulad\w|que diz)\s*/);
+  slots.newName = q0 || after(/\b(?:renombra\w*|rename\w*|llamalo|llamala|nombre|name|renomme\w*|benenne|umbenennen|rinomina\w*|renomei\w*|nom|namen|nome)\b.*?\b(?:a|como|por|to|as|en|in|zu|come|para|um in)\s+/) || after(/\b(?:que se llame|llamado|llamada|called|named|appele|appelee|genannt|chiamato|chiamata|chamado|chamada)\s+/);
+  slots.note = q0 || after(/\b(?:que (?:diga|ponga)|diciendo|con el texto|que dice|saying|that says|with the text|with the words|qui dit|disant|avec le texte|mit dem text|der sagt|che dice|con il testo|que diz|com o texto)\s*:?\s*/) || ((/:\s*(.{2,300})$/.exec(raw) || [])[1] || "").trim() || null;
+  slots.sortKey = /\b(tamano|peso|size|bigger|largest|grandes|pesan|taille|grosse|groesse|dimensione|tamanho)\b/.test(s) ? "size" : /\b(fecha|reciente|recientes|nuevo|nuevos|antiguo|antiguos|viejo|date|recent|newest|oldest|latest|modif\w*|cronologic\w*|chronolog\w*|datum|neueste|recenti|recentes|data)\b/.test(s) ? "date" : /\b(tipo|clase|type|kind|extension|formato|format|typ)\b/.test(s) ? "type" : "name";
+  slots.newest = /\b(recientes?|nuevos? primero|mas nuevo|mas recientes?|ultimos? primero|newest|latest|most recent|recent first|plus recents?|neueste\w?|piu recenti|mais recentes?)\b/.test(s);
+  slots.reverse = /\b(inverso|al reves|descendente|reverse|descending|z a la a|z to a|de la z|inverse|umgekehrt|absteigend|inverso|decrescente)\b/.test(s);
+  slots.dir = /\b(izquierda|left|antihorario|anticlockwise|counterclockwise|counter clockwise|gauche|links|sinistra|esquerda)\b/.test(s) ? -90 : /\b(180|al reves|boca abajo|upside down|media vuelta|vuelta entera|a l envers|a lenvers|auf dem kopf|sottosopra|de cabeca para baixo)\b/.test(s) ? 180 : 90;
   const st = STATUS.find(([re]) => re.test(s));
   slots.status = /\b(quita|borra|elimina|remove|clear|sin estado|no status)\b/.test(s) && concepts.has("O_STATUS") ? "" : st ? st[1] : null;
   const pn = PANELS.find(([re]) => re.test(s));
@@ -312,17 +387,23 @@ export function parse(text, ctx = {}) {
   const lead = toks.length && tags[0].size && [...tags[0]].some(c => c.startsWith("A_"));
   const flags = {
     question: /\?/.test(raw) || (tags[0] && tags[0].has("Q_WORD")) || (tags[1] && tags[0].has("POLITE") && tags[1].has("Q_WORD")),
+    lang: lg,
     can: concepts.has("CAN"), polite: concepts.has("POLITE"), quoted: quoted.length > 0,
     pagenum: !!(slots.pages && slots.pages.type === "list"), count: slots.count != null, namedDoc: !!slots.docName, namedBook: !!slots.bookName, destBook: !!slots.destBook,
     distinct: !!((doc && doc.weak) || (book && book.weak)),
     follow: concepts.has("FOLLOW"), pron: concepts.has("PRON"), neg: !!(tags[0] && tags[0].has("NEG")), short: toks.length <= 3, long: toks.length > 14, lead,
     thisDoc: slots.thisDoc, thisBook: slots.thisBook, color: !!slots.color, left: slots.left.length > 0, kind: !!slots.kind, pos: !!slots.pos,
     docOpen: !!ctx.docOpen, bookOpen: !!ctx.bookOpen,
-    date: /\b(manana|pasado manana|hoy|esta tarde|esta noche|lunes|martes|miercoles|jueves|viernes|sabado|domingo|tomorrow|today|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|semana que viene|proxima semana|next week|next month|mes que viene|(?:en|dentro de|in) \d{1,3} (?:dias?|semanas?|meses|days?|weeks?|months?)|\d{1,2} de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)|(?:el )?dia \d{1,2}|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|on the \d{1,2}(?:st|nd|rd|th)?|(?:january|february|march|april|june|july|august|september|october|november|december) \d{1,2}|\d{1,2} (?:january|february|march|april|june|july|august|september|october|november|december))\b/.test(s),
+    date: /\b(demain|aujourd hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|morgen|heute|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|domani|oggi|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|amanha|hoje|segunda feira|terca feira|quarta feira|quinta feira|sexta feira|semaine prochaine|nachste woche|prossima settimana|proxima semana|manana|pasado manana|hoy|esta tarde|esta noche|lunes|martes|miercoles|jueves|viernes|sabado|domingo|tomorrow|today|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|semana que viene|proxima semana|next week|next month|mes que viene|(?:en|dentro de|in) \d{1,3} (?:dias?|semanas?|meses|days?|weeks?|months?)|\d{1,2} de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)|(?:el )?dia \d{1,2}|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|on the \d{1,2}(?:st|nd|rd|th)?|(?:january|february|march|april|june|july|august|september|october|november|december) \d{1,2}|\d{1,2} (?:january|february|march|april|june|july|august|september|october|november|december))\b/.test(s),
     asStatus: /\b(como|as)\s+(revisad\w*|firmad\w*|hech\w*|terminad\w*|pendiente\w*|urgente\w*|complet\w*|acabad\w*|leid\w*|aprobad\w*|checked|reviewed|signed|done|finished|pending|urgent|complete\w*|read|waiting|approved|en espera)\b/.test(s),
     past: /\b(he|has|hemos|hice|hiciste|did|have i|i have|i did)\s+\w+(ado|ido|ed)\b|\b(he|has|hemos)\s+(subrayado|resaltado|marcado|hecho|puesto)\b/.test(s),
   };
   const u = { text: raw, toks, tags, concepts, firstAction, flags, slots, fixes };
+  // "¿cómo firmo...?", "how do I merge...?": a question about how, not an order (Bindex offers to do it)
+  const howto = /^(?:y\s+|and\s+)?(?:como|how|comment|wie|come)\s+(?:puedo|podria|se(?!\s+(?:llama|llaman|dice|escribe|pronuncia|calcula))|hago|hacer|do i|can i|could i|to|do you|puis-je|puis je|peut-on|peut on|je peux|faire|on|kann ich|macht man|mache ich|posso|si fa|faccio|faco|se faz|consigo)\b/.test(s)
+    || /^(?:y\s+)?como\s+(?!es\b|esta\b|son\b|estan\b|se llama\b|lo\b|yo\b)\p{L}{2,}o\b/u.test(s);
+  u.howto = howto;
+  u.flags.howto = howto;
   u.features = featuresOf(u, ctx.prev);
   const p = scores(u.features);
   const ranked = INTENTS.map(it => [it, p[it]]).sort((a, b) => b[1] - a[1]);
