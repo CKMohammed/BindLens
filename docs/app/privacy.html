@@ -31,7 +31,9 @@ h2{font:700 22px "Bricolage Grotesque",sans-serif;margin:30px 0 8px}
 <h1>Privacy</h1>
 <p class="muted">BindLens Web runs in your web browser. It has no servers and no accounts of its own. The Windows apps (BindLens and AZBook Reader) are covered at the end of this page.</p>
 <div class="card">
-<h2 style="margin-top:0">What BindLens Web can see</h2>
+<h2 style="margin-top:0" id="who">Who is responsible</h2>
+<p>BindLens is made and run by <b>Mohammed Chahboune Kadi</b> (BindLens), The Liberties, Dublin 8, Ireland. For anything about your data, write to <a href="mailto:support@bindlens.com">support@bindlens.com</a>. He is responsible (the "controller" under the GDPR) for what BindLens itself handles; Google, Microsoft, Dodo Payments and Cloudflare are responsible for what they handle, under their own policies.</p>
+<h2>What BindLens Web can see</h2>
 <ul>
 <li>You sign in with your Google account. BindLens asks Google for one permission: <b>drive.file</b>. With it, BindLens can see and change only the files and folders it made (the "BindLens" folder in your Google Drive and what is in it) or the files you give it yourself with "Add from my Drive". It cannot see the rest of your Drive, your email or your contacts.</li>
 <li>It reads your name and email address from your Google account to show you who is signed in.</li>
@@ -50,7 +52,7 @@ h2{font:700 22px "Bricolage Grotesque",sans-serif;margin:30px 0 8px}
 </ul>
 <h2>Other services it uses</h2>
 <ul>
-<li><b>Dodo Payments</b>, if you buy BindLens Pro: they handle the payment under their own privacy policy. To check your licence, BindLens sends Dodo Payments only the licence key and a name for the device (for example "BindLens Web · computer").</li>
+<li><b>Dodo Payments</b>, if you buy BindLens Pro: they handle the payment under their own privacy policy. To check your licence, BindLens sends Dodo Payments only the licence key and a name for the device (for example "BindLens Web · computer"). To find a purchase you made, so that BindLens Pro turns on by itself, BindLens's helper asks Dodo Payments for the licence bought with your account's email.</li>
 <li><b>Google</b> (sign-in and Google Drive) or <b>Microsoft</b> (sign-in and OneDrive), under their own privacy policies.</li>
 <li><b>Cloudflare Workers AI</b>, only if you turn on the "Free AI in the cloud" for Bindex, the assistant (it is offered on devices without an AI of their own, and can be turned off in Settings). Then each question you ask Bindex and the passages of your documents it needs to answer (or the pages of a document you ask it to read or sum up) go through BindLens's helper (api.bindlens.com, also on Cloudflare) to open AI models run by Cloudflare, which write the answer. BindLens keeps none of it; Cloudflare processes it only as long as needed to answer, does not keep it and does not use it to train AI models. To prove you are a BindLens user, the helper checks your Google or Microsoft sign-in (or your licence key).</li>
 <li><b>GitHub Pages</b> serves the program's files (like any website, it can see your IP address when the page loads).</li>
@@ -58,15 +60,48 @@ h2{font:700 22px "Bricolage Grotesque",sans-serif;margin:30px 0 8px}
 <li>"Add to Google Calendar" opens Google Calendar with the date filled in; nothing is added until you save it there.</li>
 <li>"Show it as it looks" (for Word, Excel and PowerPoint files) asks Google Drive to convert a copy of the file in your Drive; the copy is deleted straight after.</li>
 </ul>
+<h2 id="why">Why BindLens handles it (legal basis)</h2>
+<ul>
+<li>Your name and email from Google or Microsoft, your licence key and the name of the device: to give you the service and the licence you asked for (GDPR, Art. 6(1)(b)).</li>
+<li>Your questions and the passages sent to the free AI in the cloud: only with your consent, when you turn it on (Art. 6(1)(a)). You can turn it off in Settings at any time.</li>
+<li>A short count of requests per network address in BindLens's helper, to stop abuse: a legitimate interest in keeping the service working (Art. 6(1)(f)). It is kept only in memory, for about a minute.</li>
+<li>Only what is needed is asked for: there are no forms, no newsletter and no profile to fill in.</li>
+</ul>
+<h2 id="cookies">Cookies and browser storage</h2>
+<ul>
+<li>bindlens.com and BindLens Web set <b>no cookies</b> of their own and use <b>no analytics, advertising or tracking</b> tools. That is why there is no cookie banner: nothing needs your permission.</li>
+<li>They keep a few things in your browser's own storage so that they work as you asked: the language you chose, which account is signed in, your theme and similar choices, and the copies of your files that make books open fast. It never leaves your device. "Clear the copies in this browser" in Settings, or clearing the site's data in your browser, removes it.</li>
+<li>When you sign in with Google or Microsoft, their sign-in windows may set their own cookies, under their own policies.</li>
+</ul>
+<h2 id="tools">The free tools on bindlens.com</h2>
+<ul>
+<li>The free tools (search several PDFs at once, extract PDF highlights) run entirely in your browser: the files you choose are read on your device and are not uploaded anywhere.</li>
+</ul>
+<h2 id="keep">How long things are kept</h2>
+<ul>
+<li>Your documents, marks and library settings stay in your own Google Drive, OneDrive or computer until you delete them.</li>
+<li>BindLens's helper keeps nothing after it answers.</li>
+<li>Dodo Payments keeps the records of your purchase for as long as tax and accounting law requires, under its own policy.</li>
+</ul>
+<h2 id="transfers">Outside the European Union</h2>
+<ul>
+<li>Google, Microsoft, Cloudflare and GitHub are based in the United States, and Dodo Payments may handle payment data outside the EU. They protect these transfers with the safeguards the GDPR requires, such as the EU-US Data Privacy Framework or Standard Contractual Clauses, as their own policies explain.</li>
+</ul>
+<h2 id="rights">Your rights</h2>
+<ul>
+<li>You can ask to see, correct, delete or take a copy of the personal data BindLens itself handles, object to its use, or withdraw a consent you gave, by writing to <a href="mailto:support@bindlens.com">support@bindlens.com</a>. You get an answer within one month. Most of it is in your own Drive or OneDrive, where you can see and delete it yourself.</li>
+<li>You can also complain to a data protection authority: in Ireland the Data Protection Commission (<a href="https://www.dataprotection.ie">dataprotection.ie</a>), in Spain the AEPD (<a href="https://www.aepd.es">aepd.es</a>), or the authority of the country where you live.</li>
+<li>BindLens is not meant for children under 16.</li>
+</ul>
 <h2>Your control</h2>
 <ul>
-<li>You can take BindLens's access away at any time in your Google Account: Security, Third-party apps and services.</li>
+<li>You can take BindLens's access away at any time in your Google Account (Security, Third-party apps and services) or your Microsoft account (Privacy, Apps and services).</li>
 <li>You can delete the BindLens folder in your Drive at any time.</li>
 </ul>
 <h2 id="windows">The Windows apps: BindLens and AZBook Reader</h2>
 <ul>
 <li>They run on your computer, with no account and no sign-in. Your files stay in the folders you choose on your computer, and your marks are saved inside your own PDFs.</li>
-<li>Nothing of yours is sent to the author or to anybody else. There is no advertising, no selling of data and no tracking.</li>
+<li>Nothing of yours is sent to the author or to anybody else. There is no advertising, no selling of data and no tracking. The one exception is BindLens Pro: activating and checking a licence sends Dodo Payments the licence key and a name for the computer, and BindLens's helper is asked about the subscription with that key.</li>
 <li>Reading the words of a scanned page is done on your computer.</li>
 <li>They only go online when you ask for something that needs it: "Share" opens your own email program, and choosing a background picture from the internet asks Wikimedia Commons or Picsum for pictures.</li>
 <li>Installed from the Microsoft Store, they are updated by the Store, under Microsoft's privacy statement. Installed from bindlens.com, AZBook Reader may ask GitHub whether there is a newer version (only the version number is read).</li>
@@ -75,7 +110,7 @@ h2{font:700 22px "Bricolage Grotesque",sans-serif;margin:30px 0 8px}
 <h2>Questions</h2>
 <p>Write to <a href="mailto:support@bindlens.com">support@bindlens.com</a>.</p>
 </div>
-<p class="muted" style="margin-top:30px">Last updated 30 December 2026 · <a href="/app/privacy.html">Privacy</a> · <a href="/app/terms.html">Terms of use</a> · <a href="/app/refund.html">Refunds</a> · <a href="/app/privacy.es.html" lang="es">Español</a></p>
+<p class="muted" style="margin-top:30px">Last updated 1 January 2027 · <a href="/app/privacy.html">Privacy</a> · <a href="/app/terms.html">Terms of use</a> · <a href="/app/refund.html">Refunds</a> · <a href="/app/legal.html">Legal notice</a> · <a href="/app/accessibility.html">Accessibility</a> · <a href="/app/privacy.es.html" lang="es">Español</a></p>
 </main>
 </body>
 </html>
