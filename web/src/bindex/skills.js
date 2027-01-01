@@ -2,7 +2,8 @@
 // your documents, compares two documents, makes a test to study with, and remembers what you tell it.
 // Every one works without any AI (rules and BindLens's own tools); with an AI, the words around them are better.
 import { settings, setSetting, currentFile, currentBook, view } from "../state.js";
-import { getDoc, afterEdit, deleteMark } from "../docs.js";
+import { getDoc, afterEdit, deleteMark, wordsOf } from "../docs.js";
+import { commandOf, runCommand } from "./commands.js";
 import { call } from "../engine/client.js";
 import { placeOf, pagesOf, ensure, readRest, search } from "./library.js";
 import { parseDatesAt, RE, allMatches } from "../reports/patterns.js";
@@ -20,8 +21,10 @@ const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return
 const RE_REMEMBER = /^(?:bindex[,:]?\s+)?(?:recuerda(?!me)|acuerdate de|memoriza|ten en cuenta|guarda en tu memoria|remember|keep in mind|note that|memorise|memorize)\s*(?:que|esto|this|that)?[:,]?\s+(.{3,})$/;
 const RE_FORGET = /^(?:bindex[,:]?\s+)?(?:olvida|olvidate de|borra de tu memoria|forget(?: about)?)\s*(?:que|lo de|lo que|that|about)?\s*(.*)$/;
 const RE_MEMLIST = /\b(que recuerdas|que sabes de mi|que tienes en (?:tu )?memoria|tu memoria|what do you remember|what do you know about me|your memory)\b/;
-const RE_REMIND = /\b(recuerdame|avisame|pon(?:me)? un (?:aviso|recordatorio)|crea(?:me)? un (?:aviso|recordatorio)|anade un recordatorio|remind me|alert me|set (?:a|up a) reminder|add a reminder)\b/;
+const RE_REMIND = /\b(recuerdame|avisame|pon(?:me)? un (?:aviso|recordatorio)|crea(?:me)? un (?:aviso|recordatorio)|anade un recordatorio|(?:crea|anade|agrega|pon|apunta)(?:me)? (?:una |otra )?(?:nueva )?tarea|apunta(?:me)? que|remind me|alert me|set (?:a|up a) reminder|add a reminder|(?:add|create|make|new) (?:a |another )?(?:new )?task)\b/;
 const RE_MARK = /^(?:por favor[,]?\s+|please\s+|bindex[,:]?\s+)?(subraya(?:me)?|resalta(?:me)?|destaca(?:me)?|marca(?:me)?|senala(?:me)?|highlight|underline|mark)\b\s*(.*)$/;
+// 1.0: the verb anywhere, with "-las / -los / -me" ("encuentra las fechas y subráyalas", "márcamelas en azul")
+const RE_MARK_ANY = /\b(subray(?:a|ar|alas|alos|ala|alo|ame|amelas|amelos|amelo|en|es)|resalt(?:a|ar|alas|alos|ala|alo|ame|amelas|amelos|amelo)|destac(?:alas|alos|ala|alo|ame|amelas|amelos)|marc(?:alas|alos|ala|alo|ame|amelas|amelos|amelo)|senal(?:alas|alos|ala|alo|ame)|highlight|underline|mark (?:them|it|all|every|each|the))\b/;
 const RE_COMPARE = /\b(compara(?:me)?|comparar|comparacion|diferencias? entre|que (?:cambia|ha cambiado|cambio) entre|en que se diferencian|compare|comparison|differences? between|what(?:'s| is| has)? (?:changed|different) between)\b/;
 const RE_QUIZ = /^(?:bindex[,:]?\s+)?(?:por favor[,]?\s+|please\s+)?(?:(?:hazme|haz|crea(?:me)?|genera(?:me)?|prepara(?:me)?|dame|ponme|make(?: me)?|create|generate|give me|write(?: me)?)\b.{0,30}\b(?:test|examen|quiz|preguntas|questions|flashcards?|tarjetas|simulacro)\b|ponme a prueba|preguntame|examiname|test me|quiz me)/;
 
@@ -34,10 +37,15 @@ export function skillOf(text) {
   if ((m = RE_FORGET.exec(t))) return { skill: "memory", op: "forget", what: m[1] || "" };
   if ((m = RE_REMEMBER.exec(t))) return { skill: "memory", op: "add", what: raw.slice(raw.length - m[1].length).trim() };
   if (RE_REMIND.test(t) && !/\b(recuerdame|remind me)\s+(que|cual|cuales|cuando|como|donde|quien|cuanto|cuantos|what|which|when|how|where|who)\b(?!.*\b(antes|before|el dia|on the)\b)/.test(t)) return { skill: "remind" };
-  if ((m = RE_MARK.exec(t)) && m[2] && !/^(como|as)\b/.test(m[2]) && !/\b(como|as)\s+(leid|hech|favorit|importante|read|done|complete|important|favourite|favorite)/.test(m[2])) return { skill: "mark", verb: m[1], rest: m[2] };
+  const cmd = commandOf(raw);
+  if (cmd && (cmd.cmd === "unmark" || cmd.cmd === "watermark")) return cmd;
+  const notMark = (x) => /^(como|as)\b/.test(x) || /\b(como|as)\s+(leid|hech|favorit|importante|read|done|complete|important|favourite|favorite)/.test(x) || /\bmarca de agua\b/.test(x);
+  if ((m = RE_MARK.exec(t)) && m[2] && !notMark(m[2])) return { skill: "mark", verb: m[1], rest: m[2] };
+  const asks = /\?/.test(raw) && !/\b(puedes|podrias|can you|could you)\b/.test(t);
+  if (!asks && (m = RE_MARK_ANY.exec(t)) && !notMark(t)) return { skill: "mark", verb: m[1], rest: (t.slice(0, m.index) + " " + t.slice(m.index + m[0].length)).trim() };
   if (RE_COMPARE.test(t)) return { skill: "compare" };
   if (RE_QUIZ.test(t)) return { skill: "quiz" };
-  return null;
+  return cmd;
 }
 
 // where a skill works: "este documento" / "este libro" / "todos", else the open document, the open book, or all
@@ -60,6 +68,7 @@ export async function runSkill(sk, ctx) {
   if (sk.skill === "mark") { await mark(sk, ctx); return true; }
   if (sk.skill === "compare") return compare(ctx);
   if (sk.skill === "quiz") { await quiz(ctx); return true; }
+  if (sk.skill === "command") return runCommand(sk, ctx);
   return false;
 }
 
@@ -129,7 +138,7 @@ async function remind({ text, up, signal }) {
   const raw = String(text).trim();
   const t = fold(raw).replace(/[¿?¡!]/g, " ").replace(/\s+/g, " ");
   // what to remind: the words after "recuérdame / avísame (de / que)"
-  let what = raw.replace(/^[\s¿¡]*(?:bindex[,:]?\s+)?(?:por favor[,]?\s+)?(?:recu[eé]rdame|av[ií]same|pon(?:me)? un (?:aviso|recordatorio)|cr[eé]a(?:me)? un (?:aviso|recordatorio)|a[nñ]ade un recordatorio|remind me|alert me|set (?:a |up a )?reminder|add a reminder)\s*(?:de que|que|de|del|para|to|about|that|:)?\s*/i, "");
+  let what = raw.replace(/^[\s¿¡]*(?:bindex[,:]?\s+)?(?:por favor[,]?\s+)?(?:recu[eé]rdame|av[ií]same|pon(?:me)? un (?:aviso|recordatorio)|cr[eé]a(?:me)? un (?:aviso|recordatorio)|a[nñ]ade un recordatorio|(?:cr[eé]a|a[nñ]ade|agrega|pon|apunta)(?:me)? (?:una |otra )?(?:nueva )?tarea|apunta(?:me)?|remind me|alert me|set (?:a |up a )?reminder|add a reminder|(?:add|create|make|new) (?:a |another )?(?:new )?task)\s*(?:de que|que|de|del|para|to|about|that|:)?\s*/i, "");
   // "N días antes de que venza el seguro": the date of that thing, in the documents
   let due = null, source = null, basis = null;
   const rel = /(\d{1,3}|un|una|one|a)\s+(dias?|semanas?|mes(?:es)?|days?|weeks?|months?)\s+(?:antes|before)\s+(?:de\s+que\s+|de\s+|del\s+|that\s+|the\s+|of\s+)?(.+)$/.exec(t);
@@ -208,7 +217,8 @@ function markTarget(sk, text) {
   let rest = fold(sk.rest || "");
   const color = (COLORS.find(([re]) => re.test(rest)) || [null, [1, 0.87, 0.2]])[1];
   const type = /subray|underline/.test(fold(sk.verb)) ? "Underline" : "Highlight";
-  rest = rest.replace(/\b(en|in)\s+(amarillo|verde|azul|rosa|naranja|rojo|morado|lila|yellow|green|blue|pink|orange|red|purple|violet)\b/g, " ")
+  rest = rest.replace(/\b(?:(?:en|con|de|in|with)\s+)?(?:(?:el|un|the|a)\s+)?(?:(?:color|colour)\s+)?(?:amarillo|verde|azul|rosa|naranja|rojo|morado|lila|yellow|green|blue|pink|orange|red|purple|violet)(?:\s+(?:color|colour))?\b/g, " ")
+    .replace(/\b(?:no|vale|ok|bueno|encuentra(?:me)?|busca(?:me)?|localiza|find|look for|search for|search|y|and|luego|then|despues|tu|tu mism[oa]|you|yourself|hazlo|do it|por favor|please|todas? (?:ellas|ellos)|them|it|con|with)\b/g, " ")
     .replace(/\b(en|in)\s+(este|esta|todo|todos|todas|el|la|los|las|this|all|every|the)\s+(documento|pdf|archivo|libro|carpeta|biblioteca|documents?|books?|files?|folder|library)s?\b/g, " ")
     .replace(/\b(todas? las veces que (?:aparece|sale|pone)|cada vez que (?:aparece|sale)|every time|each time|all (?:the )?(?:places|times) where|where(?:ver)? it says)\b/g, " ")
     .replace(/^\s*(todos?|todas?|all|every|each|cada|las|los|el|la|the|me|lo|la palabra|las palabras|the words?)\b\s*/g, " ")
@@ -217,12 +227,57 @@ function markTarget(sk, text) {
   const kind = (KINDS.find(([re]) => re.test(rest)) || [])[1] || null;
   const only = kind === "dates" && /venc|caduc|plazo|expir|deadline|due|renov/.test(rest) ? EXPIRY : null;   // "fechas de vencimiento": only dates about expiry
   const words = kind ? [] : [rest.replace(/^(?:de|del|of|about|sobre)\s+/, "").trim()].filter(w => w.length > 1);
-  return { words, kind, only, color, type, label: kind ? rest : words.join(", ") };
+  const KL = { dates: only ? S("the expiry dates") : S("the dates"), money: S("the amounts"), emails: S("the email addresses"), phones: S("the phone numbers"), iban: S("the bank account numbers"), percent: S("the percentages") };
+  return { words, kind, only, color, type, label: kind ? KL[kind] : words.join(", ") };
 }
 
 const made = new Map();          // what Bindex marked, so it can be taken away again: id -> [{file, page, i}]
-async function mark(sk, { text, up, signal }) {
-  const tg = markTarget(sk, text);
+// where a text is on a page, from the words BindLens read with their places: [{at, end}] -> quads
+function quadsOf(ws, spans) {
+  const out = [];
+  for (const sp of spans) {
+    const lines = [];
+    for (const k of sp.k) {
+      const w = ws[k], last = lines[lines.length - 1];
+      if (last && Math.abs(last[1] - w[1]) < (w[3] - w[1]) * 0.6) { last[0] = Math.min(last[0], w[0]); last[2] = Math.max(last[2], w[2]); last[1] = Math.min(last[1], w[1]); last[3] = Math.max(last[3], w[3]); }
+      else lines.push([w[0], w[1], w[2], w[3]]);
+    }
+    if (lines.length) out.push(lines.map(([x0, y0, x1, y1]) => [x0, y0, x1, y0, x0, y1, x1, y1]));
+  }
+  return out;
+}
+function findOnPage(ws, tg) {
+  if (!ws || !ws.length) return [];
+  let j = "", jf = "";
+  const off = [], offf = [];
+  for (const w of ws) { if (j) { j += " "; jf += " "; } off.push([j.length, j.length + w[4].length]); j += w[4]; const fw = fold(w[4]); offf.push([jf.length, jf.length + fw.length]); jf += fw; }
+  const spans = [];
+  const words = (o, at, end) => { const k = []; o.forEach(([a, b], i) => { if (a < end && b > at) k.push(i); }); return k; };
+  if (tg.kind) {
+    const re = RE_KIND[tg.kind] && RE_KIND[tg.kind]();
+    if (!re) return [];
+    for (const m of allMatches(new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g"), j)) {
+      if (m.v.trim().length < 3) continue;
+      if (tg.only && !tg.only.test(fold(j.slice(Math.max(0, m.at - 120), m.end + 40)))) continue;
+      const k = words(off, m.at, m.end); if (k.length) spans.push({ k });
+    }
+  } else {
+    for (const w of tg.words) {
+      const f = fold(w).trim(); if (f.length < 2) continue;
+      const re = new RegExp(String.raw`(?<![\p{L}\p{N}])` + f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"), "gu");
+      let m; while ((m = re.exec(jf))) { const k = words(offf, m.index, m.index + m[0].length); if (k.length) spans.push({ k }); }
+    }
+  }
+  return quadsOf(ws, spans);
+}
+
+async function mark(sk, { text, up, signal, prev }) {
+  let tg = markTarget(sk, text);
+  // "hazlo tú", "subráyalas": what to mark is in the request before
+  if (!tg.kind && !tg.words.length && prev && prev.text && prev.text !== text) {
+    const before = markTarget({ verb: sk.verb, rest: fold(prev.text) }, prev.text);
+    if (before.kind || before.words.length) tg = { ...before, color: /amarill|yellow|verde|green|azul|blue|ros|pink|naranja|orange|roj|red|morad|lila|purple/.test(fold(text)) ? tg.color : before.color, type: tg.type };
+  }
   if (!tg.kind && !tg.words.length) { up({ kind: "answer", text: S("What shall I mark? For example: \"highlight every date\" or \"underline «penalty» in this book\".") }); return; }
   const place = scopeFor(text);
   const files = filesOf(place).filter(x => isPdf(x.f));
@@ -236,6 +291,25 @@ async function mark(sk, { text, up, signal }) {
     let d;
     try { d = await getDoc(f); } catch (e) { skipped++; continue; }
     if (!d.isPDF || d.readOnly) { skipped++; continue; }
+    let here = 0;
+    const byPage = new Map();
+    const put = async (page, quads) => {
+      const key = page + ":" + JSON.stringify(quads[0] || quads).slice(0, 60);
+      if (byPage.has(key) || total >= MAX) return;
+      byPage.set(key, 1);
+      try {
+        const i = await call("addAnnot", d.key, page, { type: tg.type, quads, color: tg.color, subject: "Bindex" });
+        done.push({ f, page, i });
+        afterEdit(f.id, "marks", page);
+        total++; here++;
+      } catch (e) {}
+    };
+    // 1.0: first from the words of each page with their places (dates in tables, words split in cells...)
+    try {
+      const w = await wordsOf(f);
+      for (const [page, ws] of (w?.words || []).entries()) for (const quads of findOnPage(ws, tg)) { if (total >= MAX) break; await put(page, quads); }
+    } catch (e) {}
+    if (here) { docs++; continue; }
     // the strings to find: the words asked for, or every date / amount / email... on the pages
     let needles = tg.words.map(w => ({ s: w }));
     if (tg.kind) {
@@ -255,26 +329,16 @@ async function mark(sk, { text, up, signal }) {
       });
       needles = needles.slice(0, 150);
     }
-    let here = 0;
-    const byPage = new Map();
     for (const nd of needles) {
       if (total >= MAX) break;
       let found = [];
-      try { found = await call("search", d.key, nd.s); } catch (e) { found = []; }
+      // a date with its time ("25/08/2025 00:00"): the date alone is found too
+      const tries = [nd.s, ...(tg.kind === "dates" ? [nd.s.replace(/\s+\d{1,2}:\d{2}(?::\d{2})?$/, "")] : [])].filter((x, i, a) => x && a.indexOf(x) === i);
+      for (const s1 of tries) { try { found = await call("search", d.key, s1); } catch (e) { found = []; } if (found.length) break; }
+      const onPage = nd.p != null && found.some(pg => pg.page === nd.p);
       for (const pg of found) {
-        if (nd.p != null && pg.page !== nd.p) continue;
-        for (const quads of pg.hits || []) {
-          if (total >= MAX) break;
-          const key = pg.page + ":" + JSON.stringify(quads[0] || quads).slice(0, 60);
-          if (byPage.has(key)) continue;
-          byPage.set(key, 1);
-          try {
-            const i = await call("addAnnot", d.key, pg.page, { type: tg.type, quads, color: tg.color, subject: "Bindex" });
-            done.push({ f, page: pg.page, i });
-            afterEdit(f.id, "marks", pg.page);
-            total++; here++;
-          } catch (e) {}
-        }
+        if (onPage && pg.page !== nd.p) continue;
+        for (const quads of pg.hits || []) { if (total >= MAX) break; await put(pg.page, quads); }
       }
     }
     if (here) docs++;

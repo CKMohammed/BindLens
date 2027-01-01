@@ -26,7 +26,8 @@ export async function act(text, { scope = "auto", prev = null, signal, up, wantR
   // 1.0: things to do, not only to answer - mark, remind, compare, a test to study, remember (skills.js)
   const sk = wantReport ? null : skillOf(text);
   if (sk) {
-    try { if (await runSkill(sk, { text, up, signal, history })) { up({ busy: "" }); return; } }
+    const done = () => up({ busy: "", plan: { action: "skill", skill: sk.skill, text, lang: langOf(text) || (prev && prev.lang) || (isEs ? "es" : "en"), keywords: [], query: "" } });
+    try { if (await runSkill(sk, { text, up, signal, history, prev })) { done(); return; } }
     catch (e) { up({ busy: "" }); if (signal?.aborted || e?.name === "AbortError") return; throw e; }
   }
   const plan = await makePlan(text, { prev, signal, wantReport });
@@ -229,7 +230,7 @@ async function present(ctx, res, place, wider, still, again = false) {
 }
 
 // the words of the question that no passage has (in any of their names)
-const GENERIC = /^(cuest|cuestan|val|vale|valen|cost|costs|dic|dice|say|said|sobre|about|tien|have|has|hay|there|puedo|can|cual|which|cuand|when|quien|who|cuant|how|much|many|dond|where|habl|speak|mencion|mention|pon|put|escrib|writ|segun|according|cosa|thing|algo|something|tod|all|nad|nothing)$/;
+const GENERIC = /^(pas|pasa|happen|happens|ocurr|sucede|cuestan|val|vale|valen|cost|costs|dic|dice|say|said|sobre|about|tien|have|has|hay|there|puedo|can|cual|which|cuand|when|quien|who|cuant|how|much|many|dond|where|habl|speak|mencion|mention|pon|put|escrib|writ|segun|according|cosa|thing|algo|something|tod|all|nad|nothing)$/;
 function missingWords(text, hits) {
   const have = new Set(hits.flatMap(h => terms(h.t + " " + String(h.fn || "").replace(/\.[^.]+$/, ""))));
   const out = [];

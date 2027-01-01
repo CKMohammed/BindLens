@@ -218,7 +218,7 @@ function MarkedCard({ c }) {
   const h = c.hits && c.hits[0];
   return (
     <div class="bxcard">
-      <div class="bxch"><Icon n="highlighter" size={15} /><b>{_t("{0} marks", c.count || 0)}</b><span class="grow" />
+      <div class="bxch"><Icon n="highlighter" size={15} /><b>{(c.count || 0) === 1 ? _t("1 mark") : _t("{0} marks", c.count || 0)}</b><span class="grow" />
         {h && h.f && <button class="bxmini" onClick={() => go({ b: h.b, f: h.f, p: h.p })}><Icon n="right" size={13} />{_t("See them")}</button>}
         {c.markId && !gone && <button class="bxmini" onClick={async () => { const { unmark } = await import("../bindex/skills.js"); const n = await unmark(c.markId); setGone(true); toast(_t("{0} marks taken away.", n)); }}><Icon n="undo" size={13} />{_t("Take them away")}</button>}
         {gone && <span class="bxmini">{_t("Taken away")}</span>}

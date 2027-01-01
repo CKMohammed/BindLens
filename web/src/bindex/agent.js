@@ -11,6 +11,7 @@ import { S, sayLang } from "./say.js";
 import { fold, terms } from "./text.js";
 import { _t } from "../i18n.js";
 import { memoryBlock, unsupported, runSkill, addMemory } from "./skills.js";
+import { commandOf } from "./commands.js";
 
 const TOOLS = [
   { name: "search_documents", description: "Find the passages of the person's documents about something (a search engine over every page, Spanish and English). Use specific words; search again with other words, synonyms or the other language when the first search misses. Returns numbered passages [n] with document and page.",
@@ -35,6 +36,8 @@ const TOOLS = [
     input_schema: { type: "object", properties: { topic: { type: "string" }, count: { type: "integer" }, where: { type: "string", enum: ["document", "book", "all"] } } } },
   { name: "remember", description: "Remember something the person tells you about themselves or their work (their accountant's name, how they like answers...), for later conversations.",
     input_schema: { type: "object", properties: { note: { type: "string" } }, required: ["note"] } },
+  { name: "app_command", description: "Do something in BindLens for the person, written as a short order in their language, e.g. \"crea una portada al principio de este libro\", \"add a contents page to the book «Invoices»\", \"añade una página en blanco al final de este documento\", \"rotate page 2 of this document\", \"une todo el libro en un PDF\", \"ordena los documentos por fecha\", \"move this document to «Clients»\", \"rename this document to «Contract 2026»\", \"make a book called «Taxes 2027»\", \"quita las marcas de este documento\", \"make this PDF smaller\", \"split this PDF\", \"open «Lease»\", \"show my tasks\". Use it whenever they ask you to do such a thing.",
+    input_schema: { type: "object", properties: { order: { type: "string" } }, required: ["order"] } },
 ];
 
 function system(place) {
@@ -54,7 +57,7 @@ How to work:
 - Think before answering: what exactly is asked, which documents can hold it, and whether the passages really say it. Prefer one more search to a guess.
 - For a comparison, a timeline, a list of duties or risks, or a review: gather every relevant passage first, then organise them (by date, party or topic).
 - For a draft (email, letter, message): write it ready to send, with the facts found and [n] only in a short note after it.
-- You can also act: mark_in_documents, add_reminder, compare_documents, make_quiz, remember - only when the person asks for that kind of thing.
+- You can also act: mark_in_documents, add_reminder, compare_documents, make_quiz, remember, app_command (covers, contents, pages, sorting, moving, renaming...) - only when the person asks for that kind of thing. Do it; do not explain how they could do it themselves.
 ${memoryBlock()}`;
 }
 
@@ -162,6 +165,11 @@ export async function agent(ctx) {
     },
     async make_quiz({ topic = "", count = 8, where: w = "" }) {
       return skill({ skill: "quiz" }, `hazme un test de ${Math.min(15, Math.max(3, count | 0 || 8))} preguntas` + (topic ? " sobre " + topic : "") + (w === "document" ? " de este documento" : w === "book" ? " de este libro" : ""));
+    },
+    async app_command({ order = "" }) {
+      const sk = commandOf(order);
+      if (!sk || sk.cmd === "unknown") return "BindLens cannot do that yet. Say so, and say what it can do: covers, contents pages, blank pages, turning pages, one PDF of a book, sorting, moving or renaming documents, new books, marks, reminders, comparing, tests, smaller PDFs, splitting, watermarks.";
+      return skill(sk, order);
     },
     async remember({ note = "" }) {
       addMemory(note);
