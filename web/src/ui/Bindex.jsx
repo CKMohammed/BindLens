@@ -72,7 +72,7 @@ function BindexButton() {
 function update(id, patch) {
   chat.value = chat.value.map(m => m.id === id ? { ...m, ...patch } : m);
 }
-export async function send(text, { wantReport = false } = {}) {
+export async function send(text, { wantReport = false, force = null } = {}) {
   text = String(text || "").trim();
   if (!text || current) return;
   if (!need("bindex")) return;
@@ -93,7 +93,7 @@ export async function send(text, { wantReport = false } = {}) {
   const history = before.map(m => (m.role === "me" ? "Q: " + m.text.slice(0, 300) : "A: " + String(m.text).replace(/\s+/g, " ").slice(0, 500))).join("\n");
   try {
     const { act } = await import("../bindex/act.js");
-    await act(text, { scope: scopeSel.value, prev: lastPlan, signal: ctl.signal, up, wantReport, history });
+    await act(text, { scope: scopeSel.value, prev: lastPlan, signal: ctl.signal, up, wantReport, history, force });
   } catch (e) {
     if (ctl.signal.aborted) up({ stopped: true });
     else up({ kind: "answer", text: _t("Something went wrong: {0}", e && e.message || e) });
@@ -291,7 +291,18 @@ function MemoryCard({ c }) {
     </div>
   );
 }
-const CARDS = { marked: MarkedCard, task: TaskCard, compare: CompareCard, quiz: QuizCard, memory: MemoryCard };
+// not sure what was meant: the likely meanings, as buttons (the same words, done the chosen way)
+function ChooseCard({ c }) {
+  const [done, setDone] = useState(false);
+  return (
+    <div class="bxchoose">
+      {(c.choose || []).map(o => (
+        <button key={o.intent} class="bxchip" disabled={done} onClick={() => { setDone(true); send(c.original, { force: o.intent }); }}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+const CARDS = { marked: MarkedCard, task: TaskCard, compare: CompareCard, quiz: QuizCard, memory: MemoryCard, choose: ChooseCard };
 function Cards({ m }) {
   const list = [CARDS[m.kind] ? m : null, ...(m.cards || [])].filter(Boolean);
   return list.map((c, i) => { const C = CARDS[c.kind]; return C ? <C key={i} c={c} /> : null; });
@@ -301,6 +312,7 @@ function Message({ m }) {
   if (m.role === "me") return <div class="bxu">{m.text}</div>;
   return (
     <div class="bxm">
+      {m.understood ? <p class="bxgot"><Icon n="sparkle" size={12} />{m.understood}</p> : null}
       {m.kind === "report" && m.rep ? <ReportCard m={m} /> : null}
       {m.kind === "summary" && m.doc ? <div class="bxdoc"><Icon n="file" size={14} />{m.doc.f.name}<small>{_t("{0} pages", m.doc.pages)}</small></div> : null}
       {m.kind !== "report" && m.text ? <Rich text={m.text} hits={m.hits} terms={m.terms} /> : null}
@@ -443,6 +455,7 @@ function BindexWindow() {
       if ((b.kind === "chrome" && b.state === "idle") || (b.kind === "webllm" && b.state === "idle")) prepare();
       // the index gets ready while you write: only what is already read, nothing is downloaded for it
       try { warmUp(placeOf(scopeSel.value).list); } catch (e) {}
+      import("../bindex/intent.js").catch(() => {});       // the understanding is ready before the first request
     })();
   }, []);
   useEffect(() => { const el = body.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs]);

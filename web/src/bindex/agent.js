@@ -167,7 +167,10 @@ export async function agent(ctx) {
       return skill({ skill: "quiz" }, `hazme un test de ${Math.min(15, Math.max(3, count | 0 || 8))} preguntas` + (topic ? " sobre " + topic : "") + (w === "document" ? " de este documento" : w === "book" ? " de este libro" : ""));
     },
     async app_command({ order = "" }) {
-      const sk = commandOf(order);
+      // the order is understood the same way as the person's own words
+      const { understand, skillFor } = await import("./intent.js");
+      const u = await understand(order, { ai: false });
+      const sk = u.intent !== "ask" ? skillFor(u, order) : commandOf(order);
       if (!sk || sk.cmd === "unknown") return "BindLens cannot do that yet. Say so, and say what it can do: covers, contents pages, blank pages, turning pages, one PDF of a book, sorting, moving or renaming documents, new books, marks, reminders, comparing, tests, smaller PDFs, splitting, watermarks.";
       return skill(sk, order);
     },

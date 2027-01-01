@@ -195,3 +195,10 @@
 .bxmem{display:flex;align-items:flex-start;gap:7px}.bxmem span{flex:1}
 .bxwarn{display:flex;gap:6px;align-items:flex-start;margin:2px 0 0;font-size:12.5px;color:#a0601c}
 @media (prefers-color-scheme:dark){.bxdiff.added .bxbadge{color:#7ad3a6}.bxdiff.removed .bxbadge{color:#ff9a95}.bxdiff.changed .bxbadge,.bxwarn{color:#f0b46a}}
+
+.bxgot{display:flex;gap:6px;align-items:center;margin:0 0 6px;font-size:12.5px;color:#7a7690;font-style:italic}
+.bxchoose{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.bxchip{border:1px solid #d9d6e4;background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;color:inherit}
+.bxchip:hover{border-color:#b4587f;color:#b4587f}
+.bxchip:disabled{opacity:.5;cursor:default}
+@media (prefers-color-scheme:dark){.bxgot{color:#a9a5bd}.bxchip{background:#24222c;border-color:#3a3746}}

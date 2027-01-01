@@ -1,7 +1,7 @@
 // Bindex's skills: things it does for you, not only answers - it marks your PDFs, sets reminders from the dates of
 // your documents, compares two documents, makes a test to study with, and remembers what you tell it.
 // Every one works without any AI (rules and BindLens's own tools); with an AI, the words around them are better.
-import { settings, setSetting, currentFile, currentBook, view } from "../state.js";
+import { settings, setSetting, currentFile, currentBook, view, books } from "../state.js";
 import { getDoc, afterEdit, deleteMark, wordsOf } from "../docs.js";
 import { commandOf, runCommand } from "./commands.js";
 import { call } from "../engine/client.js";
@@ -49,8 +49,15 @@ export function skillOf(text) {
 }
 
 // where a skill works: "este documento" / "este libro" / "todos", else the open document, the open book, or all
-function scopeFor(text, fallback = "auto") {
+export function scopeFor(text, fallback = "auto", sl = null) {
   const t = fold(text);
+  if (sl) {
+    if (sl.docName) { for (const b of books.value) { const f = b.files.find(x => x.name === sl.docName); if (f) return { kind: "doc", list: [{ ...b, files: [f] }], label: S("Document: {0}", f.name) }; } }
+    if (sl.bookName && !sl.thisDoc) { const b = books.value.find(x => x.name === sl.bookName); if (b) return { kind: "book", list: [b], label: S("Book: {0}", b.name) }; }
+    if (sl.thisDoc) return placeOf("doc");
+    if (sl.thisBook) return placeOf("book");
+    if (sl.all) return placeOf("all");
+  }
   if (/\b(este documento|este pdf|este archivo|esta pagina|this document|this pdf|this file|this page)\b/.test(t)) return placeOf("doc");
   if (/\b(este libro|esta carpeta|this book|this folder)\b/.test(t)) return placeOf("book");
   if (/\b(todos|todas|todo|toda la biblioteca|all|every|everything)\b.*\b(libros|documentos|books|documents|biblioteca|library)\b/.test(t)) return placeOf("all");
@@ -67,7 +74,7 @@ export async function runSkill(sk, ctx) {
   if (sk.skill === "remind") { await remind(ctx); return true; }
   if (sk.skill === "mark") { await mark(sk, ctx); return true; }
   if (sk.skill === "compare") return compare(ctx);
-  if (sk.skill === "quiz") { await quiz(ctx); return true; }
+  if (sk.skill === "quiz") { await quiz({ ...ctx, sk }); return true; }
   if (sk.skill === "command") return runCommand(sk, ctx);
   return false;
 }
@@ -88,7 +95,10 @@ export function addMemory(text) {
 }
 export function dropMemory(id) { setSetting("bindexMemory", memoryNotes().filter(x => x.id !== id)); }
 
-function memory(sk, { up }) {
+// the words after "recuerda que / ten en cuenta que / remember that" (or all of it)
+const MEM_LEAD = /^\s*(?:(?:por favor|please|oye|bindex)[,:]?\s+)?(?:recuerda(?!me)|acu[eé]rdate de|acu[eé]rdate|memoriza|ten en cuenta|tenlo en cuenta|guarda en tu memoria|qu[eé]date con|toma nota de|remember|keep in mind|note|bear in mind|memori[sz]e|take note|olv[ií]da(?:te)?(?: de)?|olvida lo de|borra de tu memoria|forget(?: about)?|remove from your memory)\s*(?:que|esto|lo de|lo que|that|about)?\s*[:,]?\s*/i;
+function memory(sk, { up, text }) {
+  if (sk.what == null) sk.what = String(text || "").replace(MEM_LEAD, "").trim();
   const all = memoryNotes();
   if (sk.op === "add") {
     addMemory(sk.what);
@@ -120,6 +130,12 @@ function relDate(t, now = new Date()) {
   if (/\bpasado manana\b/.test(t)) return new Date(base.getTime() + 2 * day);
   if (/\b(manana|tomorrow)\b/.test(t)) return new Date(base.getTime() + day);
   if (/\b(hoy|today|esta tarde|this afternoon|tonight|esta noche)\b/.test(t)) return base;
+  // "el día 20", "on the 20th": the next day of that number
+  if ((m = /\b(?:el dia|dia|on the|the)\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:de|of)\s)/.exec(t)) && +m[1] >= 1 && +m[1] <= 31) {
+    const d = new Date(base.getFullYear(), base.getMonth(), +m[1]);
+    if (d < base) d.setMonth(d.getMonth() + 1);
+    return d;
+  }
   if ((m = /\b(?:en|dentro de|in)\s+(\d{1,3}|un|una|one|a)\s+(dias?|semanas?|mes(?:es)?|days?|weeks?|months?)\b/.exec(t))) {
     const n = /^\d/.test(m[1]) ? +m[1] : 1;
     const u = /sem|week/.test(m[2]) ? 7 : /mes|month/.test(m[2]) ? 30 : 1;
@@ -178,9 +194,13 @@ async function remind({ text, up, signal }) {
   // the date to warn has passed but the thing itself has not: warn today
   let soon = false;
   if (due && basis && due.getTime() < Date.now() - day && basis.getTime() >= Date.now() - day) { soon = fmt(due); due = new Date(); }
+  // "tengo que pagar el IBI, recuérdamelo": what to do, without the words around it
+  what = what.replace(/[,.;\s]*\b(recu[eé]rdamelo|recu[eé]rdalo|av[ií]same|ap[uú]ntalo|ap[uú]ntamelo|an[oó]talo|remind me|add it to my tasks|no me dejes olvidarlo)\b.*$/i, "")
+    .replace(/^\s*(?:(?:el|on the)\s+d[ií]a\s+\d{1,2}|ma[nñ]ana|hoy|tomorrow|today)?\s*,?\s*(?:tengo que|debo|hay que|he de|necesito|i have to|i need to|i must|i should)\s+/i, "").trim();
   // the words of the date are not part of what to remind
   what = what.replace(/\s+(?:pasado\s+)?ma[nñ]ana\b|\s+(?:tomorrow|today|hoy|tonight|esta (?:tarde|noche)|this afternoon)\b/gi, " ")
     .replace(/\s+(?:en|dentro de|in)\s+(?:\d{1,3}|un|una|one|a)\s+(?:d[ií]as?|semanas?|mes(?:es)?|days?|weeks?|months?)\b/gi, " ")
+    .replace(/\s*\b(?:el\s+d[ií]a|on the)\s+\d{1,2}(?:st|nd|rd|th)?\b/gi, " ")
     .replace(/\s+(?:el\s+pr[oó]ximo\s+|el\s+|este\s+|next\s+|on\s+|this\s+)?(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b(?:\s+que\s+viene)?/gi, " ")
     .replace(/\s+/g, " ").trim();
   what = what.replace(/\s+(?:el|on)\s+\d{1,2}(?:\s+de)?\s+\p{L}+(?:\s+de\s+\d{4})?\s*$/iu, "").replace(/[.\s]+$/, "");
@@ -254,7 +274,7 @@ function findOnPage(ws, tg) {
   const spans = [];
   const words = (o, at, end) => { const k = []; o.forEach(([a, b], i) => { if (a < end && b > at) k.push(i); }); return k; };
   if (tg.kind) {
-    const re = RE_KIND[tg.kind] && RE_KIND[tg.kind]();
+    const re = tg.re || (RE_KIND[tg.kind] && RE_KIND[tg.kind]());
     if (!re) return [];
     for (const m of allMatches(new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g"), j)) {
       if (m.v.trim().length < 3) continue;
@@ -271,19 +291,47 @@ function findOnPage(ws, tg) {
   return quadsOf(ws, spans);
 }
 
+function targetOf(sl) {
+  const color = sl.color ? sl.color.rgb : [1, 0.87, 0.2];
+  const type = sl.style || "Highlight";
+  const KL = { dates: sl.only ? S("the expiry dates") : S("the dates"), money: S("the amounts"), emails: S("the email addresses"), phones: S("the phone numbers"), iban: S("the bank account numbers"), percent: S("the percentages") };
+  if (sl.kinds && sl.kinds.length > 1) {
+    const re = new RegExp(sl.kinds.map(k => RE_KIND[k] && RE_KIND[k]()).filter(Boolean).map(r => "(?:" + r.source + ")").join("|"), "gi");
+    return { words: [], kind: sl.kinds[0], re, color, type, label: sl.kinds.map(k => KL[k]).join(" " + S("and") + " ") };
+  }
+  if (sl.kind) return { words: [], kind: sl.kind, only: sl.only ? EXPIRY : null, color, type, label: KL[sl.kind] };
+  const words = (sl.words && sl.words.length ? sl.words : sl.left || []).map(w => String(w).trim()).filter(w => w.length > 1);
+  return { words, kind: null, color, type, label: words.join(", ") };
+}
 async function mark(sk, { text, up, signal, prev }) {
-  let tg = markTarget(sk, text);
-  // "hazlo tú", "subráyalas": what to mark is in the request before
-  if (!tg.kind && !tg.words.length && prev && prev.text && prev.text !== text) {
+  let tg = sk.slots ? targetOf(sk.slots) : markTarget(sk, text);
+  // "hazlo tú", "subráyalas": what to mark is in the request before (the understanding already did it, when it ran)
+  if (!tg.kind && !tg.words.length && prev && prev.text && prev.text !== text && (!sk.slots || sk.u?.followUp)) {
     const before = markTarget({ verb: sk.verb, rest: fold(prev.text) }, prev.text);
     if (before.kind || before.words.length) tg = { ...before, color: /amarill|yellow|verde|green|azul|blue|ros|pink|naranja|orange|roj|red|morad|lila|purple/.test(fold(text)) ? tg.color : before.color, type: tg.type };
   }
   if (!tg.kind && !tg.words.length) { up({ kind: "answer", text: S("What shall I mark? For example: \"highlight every date\" or \"underline «penalty» in this book\".") }); return; }
-  const place = scopeFor(text);
-  const files = filesOf(place).filter(x => isPdf(x.f));
+  const place = scopeFor(text, "auto", sk.slots);
+  let files = filesOf(place).filter(x => isPdf(x.f));
+  // a Word or Excel document asked for by itself: a PDF copy of it is made and marked (the original is unchanged)
+  if (!files.length && place.kind === "doc") {
+    const x = filesOf(place)[0];
+    if (x && /\.(docx?|xlsx?|odt|ods|rtf|txt|pptx?)$/i.test(x.f.name)) {
+      try { up({ busy: S("Making a PDF copy of \"{0}\" to mark...", x.f.name) }); const { pdfCopyOf } = await import("../docs.js"); const c = await pdfCopyOf(x.f, x.b); if (c) files = [{ b: x.b, f: books.value.find(bb => bb.id === x.b.id)?.files.find(ff => ff.id === c.id) || c }]; } catch (e) {}
+    }
+  }
   if (!files.length) { up({ kind: "answer", text: S("I can only mark PDF documents, and there is none in {0}.", place.label) }); return; }
+  const pg = sk.slots && sk.slots.pages;
+  const onlyPages = (n, cur) => {
+    if (!pg || pg.type === "all") return null;
+    if (pg.type === "list") return new Set(pg.list.map(p => p - 1));
+    if (pg.type === "last") return new Set([n - 1 - (pg.back || 0)]);
+    if (pg.type === "current") return new Set([cur]);
+    if (pg.type === "even" || pg.type === "odd") return new Set([...Array(n).keys()].filter(i => (i % 2 === 1) === (pg.type === "even")));
+    return null;
+  };
   const id = uid(), done = [];
-  let total = 0, docs = 0, skipped = 0;
+  let total = 0, docs = 0, skipped = 0, scans = [];
   const MAX = 400;
   for (const [n, { b, f }] of files.entries()) {
     if (signal?.aborted || total >= MAX) break;
@@ -292,33 +340,46 @@ async function mark(sk, { text, up, signal, prev }) {
     try { d = await getDoc(f); } catch (e) { skipped++; continue; }
     if (!d.isPDF || d.readOnly) { skipped++; continue; }
     let here = 0;
-    const byPage = new Map();
+    const byPage = new Map(), touched = new Set();
+    const only = onlyPages(d.pages.length, f.id === currentFile.value?.id ? (await import("../state.js")).pageNo.value : 0);
     const put = async (page, quads) => {
+      if (only && !only.has(page)) return;
       const key = page + ":" + JSON.stringify(quads[0] || quads).slice(0, 60);
       if (byPage.has(key) || total >= MAX) return;
       byPage.set(key, 1);
       try {
         const i = await call("addAnnot", d.key, page, { type: tg.type, quads, color: tg.color, subject: "Bindex" });
         done.push({ f, page, i });
-        afterEdit(f.id, "marks", page);
+        touched.add(page);
         total++; here++;
       } catch (e) {}
     };
+    // every page changed is drawn again once, at the end (not once for each mark)
+    const drawn = () => { for (const p of touched) afterEdit(f.id, "marks", p); touched.clear(); };
     // 1.0: first from the words of each page with their places (dates in tables, words split in cells...)
+    let hasWords = false;
     try {
       const w = await wordsOf(f);
-      for (const [page, ws] of (w?.words || []).entries()) for (const quads of findOnPage(ws, tg)) { if (total >= MAX) break; await put(page, quads); }
+      hasWords = (w?.pages || []).some(t => String(t || "").trim().length > 2);
+      for (const [page, ws] of (w?.words || []).entries()) {
+        if (only && !only.has(page)) continue;
+        for (const quads of findOnPage(ws, tg)) { if (total >= MAX) break; await put(page, quads); }
+        if (signal?.aborted) break;
+      }
     } catch (e) {}
+    drawn();
     if (here) { docs++; continue; }
+    if (!hasWords) { scans.push(f.name); continue; }
     // the strings to find: the words asked for, or every date / amount / email... on the pages
     let needles = tg.words.map(w => ({ s: w }));
     if (tg.kind) {
       const pages = await pagesOf(f);
       const seen = new Set();
       needles = [];
-      const re = RE_KIND[tg.kind] && RE_KIND[tg.kind]();
+      const re = tg.re || (RE_KIND[tg.kind] && RE_KIND[tg.kind]());
       if (!re) continue;
       pages.forEach((pt, p) => {
+        if (only && !only.has(p)) return;
         for (const m of allMatches(re, pt || "")) {
           const s = m.v.trim();
           if (s.length < 3 || seen.has(p + "|" + s)) continue;
@@ -341,12 +402,14 @@ async function mark(sk, { text, up, signal, prev }) {
         for (const quads of pg.hits || []) { if (total >= MAX) break; await put(pg.page, quads); }
       }
     }
+    drawn();
     if (here) docs++;
   }
   made.set(id, done);
   const what = tg.kind ? tg.label : "«" + tg.label + "»";
   const msg = total ? SN(total, "Done: I marked {1} {0} time, in {2} of {3} documents.", "Done: I marked {1} {0} times, in {2} of {3} documents.", total, what, docs, files.length) +
     (total >= MAX ? " " + S("I stopped at {0} marks; ask for fewer words or one document.", MAX) : "") + " " + S("They are saved in the PDFs.")
+    : scans.length === files.length ? SN(scans.length, "\"{1}\" is a scan without words yet, so I cannot find anything in it. Open it and choose Read the words (scanned pages), then ask me again.", "These are scans without words yet: {1}. Open them and choose Read the words (scanned pages), then ask me again.", scans.length, scans.slice(0, 3).join(", "))
     : S("I did not find {0} in {1}.", what, place.label);
   up({ kind: "marked", markId: total ? id : "", count: total, text: msg + (skipped ? " " + SN(skipped, "({0} document could not be marked: it is read-only or not a PDF.)", "({0} documents could not be marked: they are read-only or not PDFs.)", skipped) : ""),
     hits: done.slice(0, 1).map(x => ({ f: x.f.id, b: files.find(y => y.f.id === x.f.id)?.b.id, fn: x.f.name, p: x.page, t: "" })) });
@@ -448,8 +511,8 @@ async function compare({ text, up, signal }) {
 }
 
 // ======== a test to study with: questions from your own documents, each with the page of its answer
-async function quiz({ text, up, signal }) {
-  const place = scopeFor(text);
+async function quiz({ text, up, signal, sk }) {
+  const place = scopeFor(text, "auto", sk && sk.slots);
   up({ busy: S("Reading {0}...", place.label) });
   const first = await ensure(place.list, { cachedOnly: true });
   if (first.unread.length) await readRest(first.unread, { signal, progress: (n, of, name) => up({ busy: S("Reading {0} of {1}: {2}", n, of, name) }) });

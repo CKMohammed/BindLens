@@ -19,17 +19,33 @@ import { rerank } from "./ai.js";
 const n0 = (v) => Number(v || 0).toLocaleString(sayLoc());
 const words = (s) => String(s || "").split(/\s+/).length;
 
-export async function act(text, { scope = "auto", prev = null, signal, up, wantReport = false, history = "" }) {
+export async function act(text, { scope = "auto", prev = null, signal, up, wantReport = false, history = "", force = null }) {
   // the answer comes in the language of the question (a short "y la del coche?" keeps the last one)
   setSayLang(langOf(text) || (prev && prev.lang) || (isEs ? "es" : "en"));
-  up({ busy: S("Thinking...") });
-  // 1.0: things to do, not only to answer - mark, remind, compare, a test to study, remember (skills.js)
-  const sk = wantReport ? null : skillOf(text);
-  if (sk) {
-    const done = () => up({ busy: "", plan: { action: "skill", skill: sk.skill, text, lang: langOf(text) || (prev && prev.lang) || (isEs ? "es" : "en"), keywords: [], query: "" } });
-    try { if (await runSkill(sk, { text, up, signal, history, prev })) { done(); return; } }
-    catch (e) { up({ busy: "" }); if (signal?.aborted || e?.name === "AbortError") return; throw e; }
+  const lang = langOf(text) || (prev && prev.lang) || (isEs ? "es" : "en");
+  up({ busy: S("Understanding the request...") });
+  // 1.0: Bindex understands the request first, whatever the words (nlu/): what is wanted, on what, where, how -
+  // things to do (mark, a cover, turn a page, move a document...) are done; questions go on to the answer below
+  let u = null;
+  if (!wantReport) {
+    const { understand, skillFor } = await import("./intent.js");
+    u = await understand(text, { prev, force, signal });
+    if (signal?.aborted) return;
+    const keep = { action: u.intent === "ask" ? "answer" : "skill", skill: u.intent, text, lang, keywords: [], query: "", u: { intent: u.intent, slots: u.slots } };
+    if (u.choose && u.choose.length > 1) {
+      up({ kind: "choose", choose: u.choose, original: text, busy: "", plan: keep,
+        text: S("I am not sure what you want me to do. Is it one of these?") });
+      return;
+    }
+    const sk = skillFor(u, text);
+    if (sk) {
+      up({ understood: u.explain, busy: S("Working on it...") });
+      try { if (await runSkill(sk, { text, up, signal, history, prev })) { up({ busy: "", plan: keep }); return; } }
+      catch (e) { up({ busy: "" }); if (signal?.aborted || e?.name === "AbortError") return; throw e; }
+      up({ understood: "" });
+    }
   }
+  up({ busy: S("Thinking...") });
   const plan = await makePlan(text, { prev, signal, wantReport });
   plan.lang = langOf(text) || (prev && prev.lang) || (isEs ? "es" : "en");
   // a question about numbers ("¿cuántas temperaturas superan 22 °C?"): every value is checked and counted, exactly
@@ -41,7 +57,13 @@ export async function act(text, { scope = "auto", prev = null, signal, up, wantR
     if (again && again.op) nq = { ...again, words: prev.nq.words, unit: prev.nq.unit, agg: numberQuestion(text)?.agg || prev.nq.agg };
   }
   if (nq) plan.nq = nq;
-  const place = placeOf(plan.scope !== "auto" ? plan.scope : scope);
+  let place = placeOf(plan.scope !== "auto" ? plan.scope : scope);
+  // a question that names one of the documents ("¿cuál es el total del presupuesto?" with it open): that document first
+  if (u && u.slots && u.slots.docName && plan.scope === "auto" && !/\b(todos|todas|all|every)\b/i.test(text)) {
+    const { scopeFor } = await import("./skills.js");
+    const one = scopeFor(text, "auto", { docName: u.slots.docName });
+    if (one && one.kind === "doc") place = one;
+  }
   // "¿y la del coche?": few words of its own, so the words of the last question come along (weaker)
   const own = terms(cleanQuery(text)).filter(w => !GENERIC.test(w) && w.length > 2);
   if (prev && plan.action === "answer" && (/^\s*[¿¡]?\s*(y|e|o|and|or|what about|how about|tambien|also|entonces|then)\b/i.test(text) || own.length <= 1))
@@ -230,7 +252,7 @@ async function present(ctx, res, place, wider, still, again = false) {
 }
 
 // the words of the question that no passage has (in any of their names)
-const GENERIC = /^(pas|pasa|happen|happens|ocurr|sucede|cuestan|val|vale|valen|cost|costs|dic|dice|say|said|sobre|about|tien|have|has|hay|there|puedo|can|cual|which|cuand|when|quien|who|cuant|how|much|many|dond|where|habl|speak|mencion|mention|pon|put|escrib|writ|segun|according|cosa|thing|algo|something|tod|all|nad|nothing)$/;
+const GENERIC = /^(pas|pasa|happen|happens|ocurr|sucede|cuest|cuestan|val|vale|valen|cost|costs|dic|dice|say|said|sobre|about|tien|have|has|hay|there|puedo|can|cual|which|cuand|when|quien|who|cuant|how|much|many|dond|where|habl|speak|mencion|mention|pon|put|escrib|writ|segun|according|cosa|thing|algo|something|tod|all|nad|nothing)$/;
 function missingWords(text, hits) {
   const have = new Set(hits.flatMap(h => terms(h.t + " " + String(h.fn || "").replace(/\.[^.]+$/, ""))));
   const out = [];
@@ -549,7 +571,9 @@ async function summary(ctx) {
   if (!f || (place.kind !== "doc" && namedFile(ctx.text, place.list) && namedFile(ctx.text, place.list).id !== f.id && !/\b(este|esta|this)\b/i.test(ctx.text))) f = namedFile(ctx.text, placeOf("all").list) || f;
   if (!f) { up({ kind: "answer", text: S("Open a document first, then ask me to summarise it.") }); return; }
   up({ busy: S("Reading \"{0}\"...", f.name) });
-  const pages = withoutBoilerplate(await pagesOf(f));
+  const raw = await pagesOf(f);
+  let pages = withoutBoilerplate(raw);
+  if (!pages.join("").trim()) pages = raw;
   const all = pages.join("\n").trim();
   if (!all) { up({ kind: "answer", text: S("\"{0}\" has no words to read (a scan? Scan it with words first).", f.name) }); return; }
   const doc = { f, pages: pages.length, words: words(all) };

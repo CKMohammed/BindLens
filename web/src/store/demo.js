@@ -15,6 +15,8 @@ export class DemoStore {
     this.settings = {};
     this.rootId = "demo-root";
     this.base = import.meta.env.BASE_URL + "demo/";
+    // for the tests only (never in the published app): another example library, from a local address
+    if (import.meta.env.DEV) { try { const b = new URLSearchParams(location.search).get("demobase"); if (b && /^http:\/\/localhost:\d+\/$/.test(b)) this.base = b; } catch (e) {} }
   }
 
   async signIn() {}
