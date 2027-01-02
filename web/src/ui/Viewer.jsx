@@ -6,7 +6,7 @@ import { signal, effect } from "@preact/signals";
 import { books, bookId, fileId, pageNo, tool, toolOpts, zoom, fitWidth, toast, rememberPlace, settings, store,
   readMode, visibleFiles, subView, fitPage, bookMeta, commentsOpen, aloudMark, panel } from "../state.js";
 import { getDoc, onDocChange, call, addMark, editMark, deleteMark, copyMark, marksOn, pdfCopyOf, afterEdit, fileFor, isOpen } from "../docs.js";
-import { hexToRgb, isPaged, kindOf, debounce, fmtSize, mix } from "../util.js";
+import { hexToRgb, isPaged, kindOf, debounce, fmtSize, mix, enterKey } from "../util.js";
 import { Icon, fileIcon } from "./icons.jsx";
 import { confirm, openMenuAt, openMenu, ask } from "./dialogs.jsx";
 import { stampSpec, HL_COLORS } from "./marks.js";
@@ -814,7 +814,7 @@ function FormLayer({ file, page, k, v }) {
         if (f.type === "text") {
           const Tag = f.multi ? "textarea" : "input";
           return <Tag key={f.i + ":" + f.value} class="ff ftext" style={{ ...st, fontSize: fs + "px" }} defaultValue={f.value} title={f.name} maxLength={f.max || undefined}
-            onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === "Enter" && !f.multi) e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = f.value; e.currentTarget.blur(); } }}
+            onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => { if (enterKey(e) && !f.multi) e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = f.value; e.currentTarget.blur(); } }}
             onBlur={(e) => { if (e.currentTarget.value !== f.value) set(f, e.currentTarget.value); }} />;
         }
         if (f.type === "checkbox" || f.type === "radiobutton") return <button key={f.i} class={"ff fchk" + (f.on ? " on" : "")} style={st} title={f.name} onPointerDown={(e) => e.stopPropagation()} onClick={() => set(f, !f.on)} aria-label={f.name} />;
@@ -922,7 +922,7 @@ function InlineEdit({ ed, k, onDone }) {
       onInput={(e) => { val.current = e.currentTarget.value; grow(); }}
       onKeyDown={(e) => {
         if (e.key === "Escape") { done.current = true; onDone(ed.value); }
-        if (e.key === "Enter" && (e.ctrlKey || e.metaKey || (ed.kind === "edit" && !l.rects))) { e.preventDefault(); finish(); }
+        if (enterKey(e) && (e.ctrlKey || e.metaKey || (ed.kind === "edit" && !l.rects))) { e.preventDefault(); finish(); }
       }}
       onBlur={finish} />
     </>
@@ -1042,7 +1042,7 @@ export function Viewer({ book }) {
     let alive = true;
     (async () => {
       const first = fileId.value;
-      const order = [...files].sort((a, b) => (a.id === first ? -1 : b.id === first ? 1 : 0));
+      const order = files.toSorted((a, b) => (a.id === first ? -1 : b.id === first ? 1 : 0));
       for (const f of order) {
         if (!alive) return;
         if (!isPaged(f.kind) || f.kind === "image") continue;
@@ -1251,7 +1251,7 @@ export function Viewer({ book }) {
 
   return (
     <>
-    <div class="pages" ref={scroller} onScroll={onScroll}
+    <div class="pages" ref={scroller} onScroll={onScroll} tabIndex={0} role="region" aria-label={_t("Pages")}
       onDragOver={(e) => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); setDrop(true); } }}
       onDragLeave={(e) => { if (e.target === e.currentTarget) setDrop(false); }}
       onDrop={async (e) => { e.preventDefault(); setDrop(false); const { uploadFiles } = await import("../actions.js"); uploadFiles(book, [...e.dataTransfer.files], { open: false }); }}

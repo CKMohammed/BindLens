@@ -7,6 +7,7 @@ import { Icon } from "./icons.jsx";
 import { panel, store, toast } from "../state.js";
 import { paidOk, need } from "../license.js";
 import { _t } from "../i18n.js";
+import { enterKey } from "../util.js";
 
 const col = (i) => { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
 const q = (t) => "'" + t.replace(/'/g, "''") + "'";
@@ -78,7 +79,7 @@ export function SheetGrid({ file, onFail, inline = true }) {
   };
   const move = (e, r, c) => {
     let nr = r;
-    if (e.key === "Enter" || e.key === "ArrowDown") nr = r + 1;
+    if (enterKey(e) || e.key === "ArrowDown") nr = r + 1;
     else if (e.key === "ArrowUp") nr = r - 1;
     else return;
     e.preventDefault();

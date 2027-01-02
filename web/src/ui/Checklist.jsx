@@ -5,7 +5,7 @@ import { bookMeta, setBookMeta, fileId, pageNo } from "../state.js";
 import { Icon } from "./icons.jsx";
 import { openMenu } from "./dialogs.jsx";
 import { scrollTo } from "./Viewer.jsx";
-import { uid } from "../util.js";
+import { uid, enterKey } from "../util.js";
 import { _t } from "../i18n.js";
 
 const STOP = new Set(["copy", "the", "and", "for", "with", "from", "signed", "sent", "approved", "form", "list", "plan", "report", "details", "number", "file", "documents", "document", "final", "of", "or", "to", "a"]);
@@ -71,7 +71,7 @@ export function Checklist({ book }) {
         );
       })}
       <div class="ck-add">
-        <input class="field" value={text} placeholder={_t("Add a document it needs, e.g. Signed contract")} onInput={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
+        <input class="field" value={text} placeholder={_t("Add a document it needs, e.g. Signed contract")} onInput={(e) => setText(e.target.value)} onKeyDown={(e) => { if (enterKey(e)) add(); }} />
         <button class="btn small" onClick={add} disabled={!text.trim()}><Icon n="plus" size={15} /></button>
       </div>
     </div>

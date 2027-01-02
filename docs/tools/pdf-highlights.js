@@ -69,7 +69,7 @@
   async function read(files) {
     files = Array.prototype.filter.call(files, function (f) { return /\.pdf$/i.test(f.name) || f.type === 'application/pdf'; });
     if (!files.length) return;
-    out = []; $('res').innerHTML = ''; $('acts').hidden = true;
+    out = []; $('res').replaceChildren(); $('acts').hidden = true;
     var bad = [], empty = [];
     for (var i = 0; i < files.length; i++) {
       var f = files[i], name = f.webkitRelativePath || f.name, before = out.length, noText = false;

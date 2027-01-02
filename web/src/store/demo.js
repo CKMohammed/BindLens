@@ -152,8 +152,8 @@ export class DemoStore {
     return this.create(bookId, name || file.name, bytes, file.mime);
   }
 
-  async loadSettings() { return JSON.parse(JSON.stringify(this.settings)); }
-  async saveSettings(obj) { this.settings = JSON.parse(JSON.stringify(obj)); }
+  async loadSettings() { return structuredClone(this.settings); }
+  async saveSettings(obj) { this.settings = JSON.parse(JSON.stringify(obj)); } // JSON on purpose: keeps only what a real store (Drive, OneDrive) can keep
 
   webLink() { return ""; }
   folderLink() { return ""; }

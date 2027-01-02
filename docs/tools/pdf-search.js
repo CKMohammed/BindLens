@@ -26,7 +26,7 @@
   async function load(fileList) {
     var files = Array.prototype.filter.call(fileList, function (f) { return /\.pdf$/i.test(f.name) || f.type === 'application/pdf'; });
     if (!files.length) { status(T.none); return; }
-    busy = true; $('res').innerHTML = '';
+    busy = true; $('res').replaceChildren();
     docs.forEach(function (d) { URL.revokeObjectURL(d.url); });
     docs = [];
     for (var i = 0; i < files.length; i++) {
@@ -82,7 +82,7 @@
   $('pick').addEventListener('change', function (e) { load(e.target.files); });
   $('pickdir').addEventListener('change', function (e) { load(e.target.files); });
   $('go').addEventListener('click', search);
-  $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') search(); });
+  $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) search(); });
   var dz = $('dz');
   ['dragenter', 'dragover'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('on'); }); });
   ['dragleave', 'drop'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('on'); }); });

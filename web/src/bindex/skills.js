@@ -430,7 +430,7 @@ async function mark(sk, { text, up, signal, prev }) {
 // take away the marks of one "mark" request (newest first, so the numbers of the others stay right)
 export async function unmark(id) {
   const list = made.get(id) || [];
-  const order = [...list].sort((a, b) => a.f.id.localeCompare(b.f.id) || a.page - b.page || b.i - a.i);
+  const order = list.toSorted((a, b) => a.f.id.localeCompare(b.f.id) || a.page - b.page || b.i - a.i);
   let n = 0;
   for (const x of order) { try { await deleteMark(x.f, x.page, x.i); n++; } catch (e) {} }
   made.delete(id);
@@ -606,7 +606,7 @@ function clozeQuiz(sources, n) {
     if (out.length >= n) break;
     if (usedS.has(x.s)) continue;
     // the gap: a figure if there is one, else the rarest long word (never the first word: that gives the answer away less)
-    const k = x.ks.find(w => /\d/.test(w)) || [...x.ks].sort((a, b) => (df.get(a) || 0) - (df.get(b) || 0) || b.length - a.length)[0];
+    const k = x.ks.find(w => /\d/.test(w)) || x.ks.toSorted((a, b) => (df.get(a) || 0) - (df.get(b) || 0) || b.length - a.length)[0];
     const kind = /\d/.test(k) ? "num" : "word";
     const others = pool.filter(w => w !== k && (kind === "num" ? /\d/.test(w) : !/\d/.test(w)) && fold(w) !== fold(k));
     if (others.length < 3) continue;

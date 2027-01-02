@@ -2,7 +2,7 @@ import { consult } from "../consult.js";
 // Home: a modern library. The books stand on shelves; pull one out to open it.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { books, settings, setSetting, store, openBook, toast, bookMeta, setBookMeta } from "../state.js";
-import { greeting, fmtDate, mix, initials, daysBetween, isoDate, uid } from "../util.js";
+import { greeting, fmtDate, mix, initials, daysBetween, isoDate, uid, enterKey } from "../util.js";
 import { Icon } from "./icons.jsx";
 import { openMenu, ask } from "./dialogs.jsx";
 import { newBook, uploadFiles, pickFiles, renameBook, deleteBook, setBookColor, moveBook, bookDragStart, bookWasDragged, openPanel, continueReading,
@@ -208,7 +208,7 @@ function NeedsCard() {
       <div class="nc-head"><i class="pin" /><b>{_t("Notes")}</b><span class="grow" />
         <div class="seg tiny">{[["work", _t("Work")], ["study", _t("Study")]].map(([k, l]) => <button key={k} class={tag === k ? "on" : ""} onClick={() => setTag(k)}>{l}</button>)}</div></div>
       <div class="nt-add">
-        <input class="nt-in" value={text} placeholder={tag === "study" ? _t("Something to study...") : _t("Something to do...")} onInput={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
+        <input class="nt-in" value={text} placeholder={tag === "study" ? _t("Something to study...") : _t("Something to do...")} onInput={(e) => setText(e.target.value)} onKeyDown={(e) => { if (enterKey(e)) add(); }} />
         <label class={"nt-day" + (day ? " on" : "")} title={_t("A day to remind you")}><Icon n="calendar" size={14} /><input type="date" value={day} onInput={(e) => setDay(e.target.value)} /></label>
       </div>
       {all.slice(0, 7).map(n => (
@@ -382,7 +382,7 @@ export function Home() {
       onDragOver={(e) => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); setDrag(true); } }}
       onDragLeave={(e) => { if (e.target === e.currentTarget) setDrag(false); }}
       onDrop={async (e) => { e.preventDefault(); setDrag(false); const fs = [...e.dataTransfer.files]; if (fs.length) uploadFiles(null, fs); }}>
-      <div class="home-in">
+      <div class="home-in" role="main">
         <div class="home-top">
           <Logo size={44} />
           <div class="grow">

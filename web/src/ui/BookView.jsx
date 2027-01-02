@@ -11,7 +11,7 @@ import { uploadFiles, pickFiles, newBook, renameBook, deleteBook, renameFile, de
   openPanel, addFromDrive, addFolderFromDrive, refresh, setBookColor, toggleBookLock, newSubBook, renameSub, deleteSub, moveFileToSub,
   addFolder, releaseBook, releaseFile, bookDragStart, bookWasDragged } from "../actions.js";
 import * as FT from "../filetools.js";
-import { initials, isPaged, fmtDate, rgbToHex, BOOK_COLORS, isPhone } from "../util.js";
+import { initials, isPaged, fmtDate, rgbToHex, BOOK_COLORS, isPhone, enterKey } from "../util.js";
 import { AccountButton } from "./Home.jsx";
 import { Logo } from "./Logo.jsx";
 import { BookTile } from "./bookicons.jsx";
@@ -377,7 +377,7 @@ function SearchList({ book }) {
   return (
     <div class="list">
       <div class="row" style={{ padding: "4px 2px 8px" }}>
-        <input class="field" placeholder={_t("Find in this book")} value={q} onInput={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") run(); }} />
+        <input class="field" placeholder={_t("Find in this book")} value={q} onInput={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (enterKey(e)) run(); }} />
         <button class="btn small" onClick={run}>{_t("Find")}</button>
       </div>
       {busy && <div class="spinner" />}
@@ -626,7 +626,7 @@ export function BookView() {
   return (
     <div class={"book-view" + (readMode.value ? " reading rbg-" + ((settings.value.reading || {}).bg || "calm") : "") + (settings.value.night ? " night" : "")} style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       {narrow.value || !frameBarOn() ? <TopBar book={book} /> : !readMode.value ? <Ribbon book={book} /> : null}
-      <div class="main">
+      <div class="main" role="main">
         {(!leftOpen.value || readMode.value) && <Rail book={book} />}
         {leftOpen.value && !readMode.value && <Side book={book} />}
         <div class={"vhost" + (readMode.value && contentsOpen.value && !narrow.value && zoom.value <= 1.05 ? " withcontents" : "")} style={{ flex: 1, display: "flex", minWidth: 0, position: "relative" }}>

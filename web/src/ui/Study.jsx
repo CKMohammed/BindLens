@@ -139,7 +139,7 @@ export function Study() {
       {tabs}
       {!cards ? <div class="spinner" /> : !cards.length && allCards.length ? (
         <div class="empty"><p>{known ? _t("Done for today: {0} cards reviewed.", known) : _t("Nothing to review today.")} {nextDue(allCards) ? _t("The next card is due {0}.", nextDue(allCards)) : ""}</p>
-          <button class="btn soft" onClick={() => { setCards([...allCards].sort(() => Math.random() - 0.5)); setI(0); setBack(false); }}>{_t("Review them all anyway")}</button></div>
+          <button class="btn soft" onClick={() => { setCards(shuffle(allCards)); setI(0); setBack(false); }}>{_t("Review them all anyway")}</button></div>
       ) : !cards.length ? (
         <p class="muted">{_t("No cards yet. Highlight the important lines of your readings (or write notes on them), and they come here as cards to review.")}</p>
       ) : (
@@ -161,4 +161,11 @@ export function Study() {
       {void settings}{void setSetting}
     </Dialog>
   );
+}
+
+// every order equally likely (sorting by a random number is not)
+function shuffle(a) {
+  const b = a.slice();
+  for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
+  return b;
 }

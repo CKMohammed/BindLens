@@ -326,7 +326,7 @@ async function rowPictures(scope, progress, q, exact = false) {
       }
       const lines = (pg.rows || []).filter(r => r.y != null && r.y1 != null);
       if (!lines.length) continue;
-      const sorted = [...lines].sort((a, c) => a.y - c.y);
+      const sorted = lines.toSorted((a, c) => a.y - c.y);
       let geo = null;
       for (const [vi, v] of values.entries()) {
         const toks = wordsOfText(v);
@@ -373,7 +373,7 @@ async function rowPictures(scope, progress, q, exact = false) {
             };
             const st = [];
             for (let k2 = a_; k2 < b_; k2++) st.push(stat(ys[k2], ys[k2 + 1]));
-            const med = (arr) => [...arr].sort((x, y) => x - y)[Math.floor(arr.length / 2)] || 0;
+            const med = (arr) => arr.toSorted((x, y) => x - y)[Math.floor(arr.length / 2)] || 0;
             const mn = med(st.map(x => x[0])), md = med(st.map(x => x[1]));
             let j = a_;
             while (j < i && (st[j - a_][0] < 0.5 * mn || st[j - a_][1] < 0.5 * md)) j++;

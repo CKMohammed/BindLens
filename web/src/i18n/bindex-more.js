@@ -1,6 +1,13 @@
 // Bindex in French, German, Italian and Portuguese (made from the English texts of src/bindex; Spanish is in es.js).
 // Texts missing here are said in English.
 export const FR = {
+"Answer questions about your documents, with the page each answer comes from.": "Répondre aux questions sur vos documents, avec la page d'où vient chaque réponse.",
+"Make reports: deadlines, people and contacts, amounts, tables, personal data... for one book or all of them, and only the dates you say.": "Faire des rapports : échéances, personnes et contacts, montants, tableaux, données personnelles... pour un livre ou tous, et seulement pour les dates que vous dites.",
+"Summarise the document you have open.": "Résumer le document que vous avez ouvert.",
+"Find where a name, a word or a number is.": "Trouver où se trouve un nom, un mot ou un nombre.",
+"Make a report of the deadlines in this book": "Fais un rapport des échéances de ce livre",
+"Everyone with their email and phone": "Tout le monde avec son e-mail et son téléphone",
+"Summarise this document": "Résume ce document",
 "You can ask me in your words and I do it. Shall I do it now?": "Vous pouvez me le demander avec vos mots et je le fais. Je le fais maintenant ?",
 "Your documents stay in your Google Drive or OneDrive and are read here, in this browser: BindLens does not keep them. Only if you turn on the free AI in the cloud, your question and a few passages go to it to write the answer, and nothing is kept.": "Vos documents restent dans votre Google Drive ou OneDrive et sont lus ici, dans ce navigateur : BindLens ne les garde pas. Seulement si vous activez l'IA gratuite dans le cloud, votre question et quelques passages lui sont envoyés pour écrire la réponse, et rien n'est gardé.",
 "Without internet you can keep reading the documents already open in this browser, and I can still understand you and do things in them. Changes wait and are saved when you are back online.": "Sans internet, vous pouvez continuer à lire les documents déjà ouverts dans ce navigateur, et je continue à vous comprendre et à agir dessus. Les modifications attendent et sont enregistrées quand vous êtes de nouveau en ligne.",
@@ -365,6 +372,13 @@ export const FR = {
 "{0}, page {1}": "{0}, page {1}"
 };
 export const DE = {
+"Answer questions about your documents, with the page each answer comes from.": "Fragen zu deinen Dokumenten beantworten, mit der Seite, von der jede Antwort kommt.",
+"Make reports: deadlines, people and contacts, amounts, tables, personal data... for one book or all of them, and only the dates you say.": "Berichte erstellen: Fristen, Personen und Kontakte, Beträge, Tabellen, persönliche Daten... für ein Buch oder alle, und nur für die Daten, die du sagst.",
+"Summarise the document you have open.": "Das geöffnete Dokument zusammenfassen.",
+"Find where a name, a word or a number is.": "Finden, wo ein Name, ein Wort oder eine Zahl steht.",
+"Make a report of the deadlines in this book": "Erstelle einen Bericht über die Fristen in diesem Buch",
+"Everyone with their email and phone": "Alle mit ihrer E-Mail und Telefonnummer",
+"Summarise this document": "Fasse dieses Dokument zusammen",
 "You can ask me in your words and I do it. Shall I do it now?": "Du kannst mich in deinen Worten darum bitten, und ich mache es. Soll ich es jetzt tun?",
 "Your documents stay in your Google Drive or OneDrive and are read here, in this browser: BindLens does not keep them. Only if you turn on the free AI in the cloud, your question and a few passages go to it to write the answer, and nothing is kept.": "Deine Dokumente bleiben in deinem Google Drive oder OneDrive und werden hier in diesem Browser gelesen: BindLens speichert sie nicht. Nur wenn du die kostenlose KI in der Cloud einschaltest, gehen deine Frage und ein paar Textstellen dorthin, um die Antwort zu schreiben, und nichts wird gespeichert.",
 "Without internet you can keep reading the documents already open in this browser, and I can still understand you and do things in them. Changes wait and are saved when you are back online.": "Ohne Internet kannst du die in diesem Browser bereits geöffneten Dokumente weiter lesen, und ich verstehe dich weiter und kann darin arbeiten. Änderungen warten und werden gespeichert, sobald du wieder online bist.",
@@ -729,6 +743,13 @@ export const DE = {
 "{0}, page {1}": "{0}, Seite {1}"
 };
 export const IT = {
+"Answer questions about your documents, with the page each answer comes from.": "Rispondere alle domande sui tuoi documenti, con la pagina da cui viene ogni risposta.",
+"Make reports: deadlines, people and contacts, amounts, tables, personal data... for one book or all of them, and only the dates you say.": "Fare report: scadenze, persone e contatti, importi, tabelle, dati personali... per un libro o per tutti, e solo per le date che dici.",
+"Summarise the document you have open.": "Riassumere il documento che hai aperto.",
+"Find where a name, a word or a number is.": "Trovare dove si trova un nome, una parola o un numero.",
+"Make a report of the deadlines in this book": "Fai un report delle scadenze di questo libro",
+"Everyone with their email and phone": "Tutti con la loro email e il loro telefono",
+"Summarise this document": "Riassumi questo documento",
 "You can ask me in your words and I do it. Shall I do it now?": "Puoi chiedermelo con parole tue e lo faccio io. Lo faccio adesso?",
 "Your documents stay in your Google Drive or OneDrive and are read here, in this browser: BindLens does not keep them. Only if you turn on the free AI in the cloud, your question and a few passages go to it to write the answer, and nothing is kept.": "I tuoi documenti restano nel tuo Google Drive o OneDrive e vengono letti qui, in questo browser: BindLens non li conserva. Solo se attivi l'IA gratuita nel cloud, la tua domanda e pochi passaggi vanno a lei per scrivere la risposta, e non viene conservato nulla.",
 "Without internet you can keep reading the documents already open in this browser, and I can still understand you and do things in them. Changes wait and are saved when you are back online.": "Senza internet puoi continuare a leggere i documenti già aperti in questo browser, e io continuo a capirti e a lavorarci. Le modifiche aspettano e vengono salvate quando torni online.",
@@ -1093,6 +1114,13 @@ export const IT = {
 "{0}, page {1}": "{0}, pagina {1}"
 };
 export const PT = {
+"Answer questions about your documents, with the page each answer comes from.": "Responder a perguntas sobre os seus documentos, com a página de onde vem cada resposta.",
+"Make reports: deadlines, people and contacts, amounts, tables, personal data... for one book or all of them, and only the dates you say.": "Fazer relatórios: prazos, pessoas e contactos, valores, tabelas, dados pessoais... para um livro ou todos, e só para as datas que disser.",
+"Summarise the document you have open.": "Resumir o documento que tem aberto.",
+"Find where a name, a word or a number is.": "Encontrar onde está um nome, uma palavra ou um número.",
+"Make a report of the deadlines in this book": "Faz um relatório dos prazos deste livro",
+"Everyone with their email and phone": "Todos com o seu email e telefone",
+"Summarise this document": "Resume este documento",
 "You can ask me in your words and I do it. Shall I do it now?": "Pode pedir-me com as suas palavras e eu faço. Faço agora?",
 "Your documents stay in your Google Drive or OneDrive and are read here, in this browser: BindLens does not keep them. Only if you turn on the free AI in the cloud, your question and a few passages go to it to write the answer, and nothing is kept.": "Os seus documentos ficam no seu Google Drive ou OneDrive e são lidos aqui, neste navegador: o BindLens não os guarda. Só se ativar a IA gratuita na nuvem, a sua pergunta e alguns excertos vão para ela escrever a resposta, e nada é guardado.",
 "Without internet you can keep reading the documents already open in this browser, and I can still understand you and do things in them. Changes wait and are saved when you are back online.": "Sem internet pode continuar a ler os documentos já abertos neste navegador, e eu continuo a entendê-lo e a trabalhar neles. As alterações esperam e são guardadas quando voltar a ter ligação.",

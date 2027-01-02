@@ -30,7 +30,7 @@ export async function act(text, { scope = "auto", prev = null, signal, up, wantR
   // things to do (mark, a cover, turn a page, move a document...) are done; questions go on to the answer below
   let u = null;
   // questions about BindLens itself: privacy, without internet, prices, languages
-  if (!wantReport && !force && /^\s*[¿¡]?\s*(?:(?:y|and|et|und|e)\s+)?(?:que (?:puedes|sabes|se puede) hacer|what (?:can|else can) you do|what do you do|que peux-tu faire|qu est-ce que tu (?:peux|sais) faire|was kannst du|cosa (?:sai|puoi) fare|o que (?:podes|pode|sabes|consegues) fazer)\b/i.test(fold(text))) { help({ up }); up({ busy: "" }); return; }
+  if (!wantReport && !force && /^\s*[¿¡]?\s*(?:(?:y|and|et|und|e)\s+)?(?:que (?:puedes|sabes|se puede) hacer|what (?:can|else can) you do|what do you do|que (?:peux|sais)[- ]tu faire|qu[\s'’]*est[- ]ce que tu (?:peux|sais) faire|tu (?:peux|sais) faire quoi|was kannst du(?: alles| machen| tun)?|was (?:koennen|können) sie|cosa (?:sai|puoi) fare|o que (?:podes|pode|sabes|consegues) fazer)\b/i.test(fold(text))) { help({ up }); up({ busy: "" }); return; }
   const about = wantReport || force ? null : aboutApp(text);
   if (about) { up({ kind: "answer", hits: [], extract: [], text: about, busy: "", plan: { action: "answer", text, lang, keywords: [], query: "" } }); return; }
   if (!wantReport) {

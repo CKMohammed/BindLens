@@ -281,7 +281,7 @@ const FN = {
     if (!list.length) { say(up, SN(n, "\"{0}\" has {1} page. Which one?", "\"{0}\" has {1} pages. Which one?", x.f.name, n)); return; }
     if (list.length >= n) { say(up, S("I will not take out every page of \"{0}\": the document would be empty. Say which pages.", x.f.name)); return; }
     const { takePageOut } = await import("../filetools.js");
-    for (const p of [...list].sort((a, b) => b - a)) await takePageOut(x.f, p);
+    for (const p of list.toSorted((a, b) => b - a)) await takePageOut(x.f, p);
     say(up, SN(list.length, "Done: I took out page {1} of \"{2}\". Undo (Ctrl+Z) puts it back, and it is kept in Pages taken out.", "Done: I took out {0} pages of \"{2}\" ({1}). Undo (Ctrl+Z) puts them back, and they are kept in Pages taken out.", list.length, list.map(p => p + 1).join(", "), x.f.name), { hits: [{ f: x.f.id, b: x.b.id, fn: x.f.name, p: Math.max(0, Math.min(list[0], n - 2)), t: "" }] });
   },
 
@@ -591,7 +591,7 @@ const FN = {
     const where = book ? book.name : S("All books");
     if (big || newest || oldest) {
       const at = (f) => Date.parse(f.modified || f.created || 0) || 0;
-      const f = [...files].sort((a, b) => big ? (b.size || 0) - (a.size || 0) : newest ? at(b) - at(a) : at(a) - at(b))[0];
+      const f = files.toSorted((a, b) => big ? (b.size || 0) - (a.size || 0) : newest ? at(b) - at(a) : at(a) - at(b))[0];
       if (!f) { say(up, S("There is nothing for this report in {0}.", where)); return; }
       const bk = books.value.find(b => b.files.some(y => y.id === f.id));
       const what = big ? fmtSize(f.size || 0) : (at(f) ? new Date(at(f)).toLocaleDateString(L) : "");

@@ -7,6 +7,7 @@ import { Icon } from "./icons.jsx";
 import { BookTile } from "./bookicons.jsx";
 import { bookMeta } from "../state.js";
 import { _t } from "../i18n.js";
+import { enterKey } from "../util.js";
 
 const close = () => { panel.value = null; };
 const ROLES = [["reader", _t("Can see")], ["commenter", _t("Can comment")], ["writer", _t("Can change")]];
@@ -47,7 +48,7 @@ export function Share({ id }) {
       </div>
       {!can ? <p class="small">{s.kind === "demo" ? _t("In the example library nothing is shared. Sign in with Google to share your own books.") : _t("Sharing from BindLens works with Google Drive. In OneDrive, share the folder Apps/BindLens/") + book.name + _t(" from OneDrive itself.")}</p> : <>
         <div class="share-add">
-          <input class="field" type="email" value={email} placeholder={_t("Their email, e.g. aoife@college.ie")} onInput={(e) => setEmail(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && ok) send(); }} />
+          <input class="field" type="email" value={email} placeholder={_t("Their email")} onInput={(e) => setEmail(e.target.value)} onKeyDown={(e) => { if (enterKey(e) && ok) send(); }} />
           <select class="field" value={role} onChange={(e) => setRole(e.target.value)} style={{ flex: "0 0 150px" }}>
             {ROLES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>

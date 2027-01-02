@@ -3,6 +3,7 @@ import { signal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "./icons.jsx";
 import { _t } from "../i18n.js";
+import { enterKey } from "../util.js";
 
 export const modal = signal(null);   // {kind:"ask"|"confirm", ...resolve}
 export const menu = signal(null);    // {x, y, items:[{label, icon, run, danger}|"-"|{title}]}
@@ -68,7 +69,7 @@ function Ask({ m }) {
       {m.multiline
         ? <textarea ref={ref} class="field" value={v} placeholder={m.placeholder} onInput={(e) => setV(e.target.value)} />
         : <input ref={ref} class="field" value={v} placeholder={m.placeholder} onInput={(e) => setV(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && v.trim()) done(v.trim()); }} />}
+          onKeyDown={(e) => { if (enterKey(e) && v.trim()) done(v.trim()); }} />}
     </Dialog>
   );
 }

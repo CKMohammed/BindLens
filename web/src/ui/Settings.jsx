@@ -9,7 +9,7 @@ import { DEFAULT_FRAME, AURORA_FRAME } from "./App.jsx";
 import { idb } from "../idb.js";
 import { pinHash } from "./Lock.jsx";
 import { signOut } from "../actions.js";
-import { brandOf } from "../util.js";
+import { brandOf, enterKey } from "../util.js";
 import { _t, loc, lang, LANGS, setLang } from "../i18n.js";
 import { modelChosen, forgetModel } from "../bindex/ai.js";
 
@@ -287,7 +287,7 @@ export function Pin() {
       <p class="small muted" style={{ marginTop: 0 }}>{_t("Four digits. If you forget it, you take it off by signing in with Google again.")}</p>
       <div class="grid2">
         <label class="small">{_t("PIN")}<input class="field" inputMode="numeric" maxLength={4} type="password" value={a} onInput={(e) => setA(e.target.value.replace(/\D/g, ""))} /></label>
-        <label class="small">{_t("The PIN again")}<input class="field" inputMode="numeric" maxLength={4} type="password" value={b} onInput={(e) => setB(e.target.value.replace(/\D/g, ""))} onKeyDown={(e) => { if (e.key === "Enter" && ok) save(); }} /></label>
+        <label class="small">{_t("The PIN again")}<input class="field" inputMode="numeric" maxLength={4} type="password" value={b} onInput={(e) => setB(e.target.value.replace(/\D/g, ""))} onKeyDown={(e) => { if (enterKey(e) && ok) save(); }} /></label>
       </div>
       {b.length === 4 && a !== b && <p class="small" style={{ color: "var(--bad)" }}>{_t("The two PINs are not the same.")}</p>}
     </Dialog>

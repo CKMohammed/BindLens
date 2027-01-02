@@ -9,7 +9,7 @@ import { Dialog, openMenu } from "./dialogs.jsx";
 import { Icon } from "./icons.jsx";
 import { REPORTS, runReport } from "../reports/run.js";
 import { goToWord } from "./Find.jsx";
-import { download, fmtDate, uniqueName, isoDate, uid } from "../util.js";
+import { download, fmtDate, uniqueName, isoDate, uid, enterKey } from "../util.js";
 import { call } from "../docs.js";
 import { idb } from "../idb.js";
 import { countOf, summaryOf, chartOf, chartSvg, repTheme, visibleCols, toTsv, toCsv, reportXlsx, reportPdfHtml, reportPdfSpec,
@@ -340,7 +340,7 @@ export function Reports({ compare, pickId, rerun, preset }) {
         <div class="bxask">
           <span class="bxaskm" dangerouslySetInnerHTML={{ __html: bxMascot() }} />
           <input class="field" value={ask} placeholder={_t("Describe the report you need, e.g. contracts that end this year")} aria-label={_t("Describe the report you need")}
-            onInput={(e) => setAsk(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") askBindex(); }} />
+            onInput={(e) => setAsk(e.target.value)} onKeyDown={(e) => { if (enterKey(e)) askBindex(); }} />
           <button class="btn" disabled={!ask.trim() || !!bx} onClick={askBindex}><Icon n="sparkle" size={16} />{_t("Make it")}</button>
         </div>
         <div class="row wrap" style={{ marginBottom: 12 }}>
@@ -363,7 +363,7 @@ export function Reports({ compare, pickId, rerun, preset }) {
         {pick && pick.ask && (
           <div class="cardopt on" style={{ marginBottom: 12, alignItems: "center" }}>
             <Icon n={pick.icon} /><b style={{ flex: "none" }}>{pick.title}</b>
-            <input class="field" autoFocus placeholder={pick.ask} value={q} onInput={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && q.trim()) run(pick.id); }} />
+            <input class="field" autoFocus placeholder={pick.ask} value={q} onInput={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (enterKey(e) && q.trim()) run(pick.id); }} />
             <button class="btn" disabled={!q.trim()} onClick={() => run(pick.id)}>{_t("Make it")}</button>
           </div>
         )}

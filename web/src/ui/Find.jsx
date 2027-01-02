@@ -7,7 +7,7 @@ import { openPanel, newBook, uploadFiles, pickFiles, signOut, continueReading } 
 import { searchHits, scrollTo } from "./Viewer.jsx";
 import { BookTile } from "./bookicons.jsx";
 import { bookMeta, bookHidden } from "../state.js";
-import { escapeHtml, isPaged, initials } from "../util.js";
+import { escapeHtml, isPaged, initials, enterKey } from "../util.js";
 import { _t, loc, _tv, isEs, setLang } from "../i18n.js";
 import { ribbonActions } from "./Ribbon.jsx";
 import { currentBook } from "../state.js";
@@ -195,7 +195,7 @@ export function Find() {
   const key = (e) => {
     if (e.key === "ArrowDown") { e.preventDefault(); setOn(Math.min(all.length - 1, on + 1)); }
     if (e.key === "ArrowUp") { e.preventDefault(); setOn(Math.max(0, on - 1)); }
-    if (e.key === "Enter" && all[on]) choose(all[on]);
+    if (enterKey(e) && all[on]) choose(all[on]);
     if (e.key === "Escape") close();
   };
   useEffect(() => setOn(0), [nq]);

@@ -6,7 +6,7 @@ import { Icon } from "./icons.jsx";
 import { status } from "../reports/dates.js";
 import { scrollTo } from "./Viewer.jsx";
 import { fileFor } from "../docs.js";
-import { uid, fmtDate, daysBetween, isoDate } from "../util.js";
+import { uid, fmtDate, daysBetween, isoDate, enterKey } from "../util.js";
 import { _t } from "../i18n.js";
 
 const close = () => { panel.value = null; };
@@ -87,7 +87,7 @@ export function Tasks({ about }) {
   return (
     <Dialog title={_t("Tasks")} icon="task" onClose={close} cls="mid">
       <div class="taskadd">
-        <input class="field" value={text} placeholder={_t("What has to be done? e.g. Ask Aoife to sign the contract")} onInput={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} autoFocus />
+        <input class="field" value={text} placeholder={_t("What has to be done? e.g. Ask for the signed contract")} onInput={(e) => setText(e.target.value)} onKeyDown={(e) => { if (enterKey(e)) add(); }} autoFocus />
         <div class="row wrap" style={{ gap: 8 }}>
           <input class="field" list="bl-people" style={{ flex: "1 1 180px" }} value={who} placeholder={_t("Who (a name or an email) - optional")} onInput={(e) => setWho(e.target.value)} />
           <datalist id="bl-people">{people.map(p => <option key={p} value={p} />)}</datalist>

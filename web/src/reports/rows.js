@@ -1,7 +1,7 @@
 // The rows of a page, and its tables - with or without lines: the columns are the empty strips between the words
 // that line up from one row to the next. Each table comes out exactly as it is, with its column titles.
 
-function median(a) { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; }
+function median(a) { const s = a.toSorted((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; }
 
 // words [x0,y0,x1,y1,text,size,bold] -> rows [{y, h, chunks:[{x0,x1,t,b}], text}]
 export function pageRows(words) {

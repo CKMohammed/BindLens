@@ -7,7 +7,7 @@ import { Icon } from "./icons.jsx";
 import { openMenu, confirm } from "./dialogs.jsx";
 import { scrollTo, selectedMark } from "./Viewer.jsx";
 import { getDoc, call, afterEdit, onDocChange, readOnce, fileFor } from "../docs.js";
-import { initials, dotInitials } from "../util.js";
+import { initials, dotInitials, enterKey } from "../util.js";
 import { _t, _n, loc } from "../i18n.js";
 
 export { commentsOpen };
@@ -122,7 +122,7 @@ export function CommentsDrawer({ book }) {
           <div class="cm-card focus">
             <div class="cm-who"><Person name={me()} /><b class="small">{me()}</b><span class="tiny muted grow" style={{ textAlign: "right" }}>{_t("page")} {draft.page + 1} · {fileFor(draft.fileId)?.name}</span></div>
             <textarea class="field" autoFocus value={text} placeholder={_t("Your comment...")} onInput={(e) => setText(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && text.trim()) post(); if (e.key === "Escape") commentsOpen.value = { ...st, draft: null }; }} />
+              onKeyDown={(e) => { if (enterKey(e) && (e.ctrlKey || e.metaKey) && text.trim()) post(); if (e.key === "Escape") commentsOpen.value = { ...st, draft: null }; }} />
             <div class="row" style={{ justifyContent: "flex-end" }}>
               <button class="btn plain small" onClick={() => { commentsOpen.value = { ...st, draft: null }; setText(""); }}>{_t("Cancel")}</button>
               <button class="btn small" disabled={!text.trim() || busy} onClick={post}>{_t("Comment")}</button>
@@ -160,7 +160,7 @@ function Thread({ c, focus, refIt, onGo, onReply, onResolve, onDelete, busy, man
       ))}
       {(focus || c.replies.length > 0) && !c.done && (
         <div class="cm-replybox">
-          <textarea class="field" rows={1} value={t} placeholder={_t("Reply...")} onInput={(e) => setT(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+          <textarea class="field" rows={1} value={t} placeholder={_t("Reply...")} onInput={(e) => setT(e.target.value)} onKeyDown={(e) => { if (enterKey(e) && !e.shiftKey) { e.preventDefault(); send(); } }} />
           <button class="btn small" disabled={!t.trim() || busy} onClick={send} title={_t("Reply (Enter)")}><Icon n="right" size={15} /></button>
         </div>
       )}

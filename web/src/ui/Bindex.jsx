@@ -15,7 +15,9 @@ import { placeOf, warmUp } from "../bindex/library.js";
 import { countOf } from "../reports/out.js";
 import { REPORTS } from "../reports/run.js";
 import { _t, loc } from "../i18n.js";
+import { S } from "../bindex/say.js";
 import "./bindex.css";
+import { enterKey } from "../util.js";
 
 export const bindexOpen = signal(false);
 const chat = signal([]);            // [{id, role: "me"|"bx", text, kind, busy, hits, rep, ...}]
@@ -337,18 +339,19 @@ function Message({ m }) {
   );
 }
 
-const examples = () => [_t("Make a report of the deadlines in this book"), _t("Everyone with their email and phone"), _t("Summarise this document")];
+// the examples in the language of the window, or (in an answer) in the language Bindex is speaking
+const examples = (t = _t) => [t("Make a report of the deadlines in this book"), t("Everyone with their email and phone"), t("Summarise this document")];
 
 function Help() {
   return (
     <div class="bxhelp">
       <ul>
-        <li>{_t("Answer questions about your documents, with the page each answer comes from.")}</li>
-        <li>{_t("Make reports: deadlines, people and contacts, amounts, tables, personal data... for one book or all of them, and only the dates you say.")}</li>
-        <li>{_t("Summarise the document you have open.")}</li>
-        <li>{_t("Find where a name, a word or a number is.")}</li>
+        <li>{S("Answer questions about your documents, with the page each answer comes from.")}</li>
+        <li>{S("Make reports: deadlines, people and contacts, amounts, tables, personal data... for one book or all of them, and only the dates you say.")}</li>
+        <li>{S("Summarise the document you have open.")}</li>
+        <li>{S("Find where a name, a word or a number is.")}</li>
       </ul>
-      <div class="bxtry">{examples().map(e => <button key={e} onClick={() => send(e)}>{e}</button>)}</div>
+      <div class="bxtry">{examples(S).map(e => <button key={e} onClick={() => send(e)}>{e}</button>)}</div>
     </div>
   );
 }
@@ -481,7 +484,7 @@ function BindexWindow() {
           <button type="button" class="bxib" title={_t("Where Bindex looks")} aria-label={_t("Where Bindex looks")} onClick={scopeMenu}><Icon n="plus" size={18} /></button>
           <textarea ref={input} rows={1} value={text} placeholder={msgs.length ? _t("Ask a follow-up...") : _t("Ask Bindex...")} aria-label={_t("Ask Bindex")}
             onInput={(e) => { setText(e.target.value); e.target.style.height = "auto"; e.target.style.height = Math.min(112, e.target.scrollHeight) + "px"; }}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) submit(e); }} />
+            onKeyDown={(e) => { if (enterKey(e) && !e.shiftKey) submit(e); }} />
           {busy ? <button type="button" class="bxsend stop" title={_t("Stop")} aria-label={_t("Stop")} onClick={stop}><span class="bxsq" /></button>
             : <button type="submit" class="bxsend" disabled={!text.trim()} title={_t("Send")} aria-label={_t("Send")}><IcUp /></button>}
         </div>

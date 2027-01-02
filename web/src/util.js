@@ -270,3 +270,7 @@ export function cleanHtml(html) {
   } catch (e) { return ""; }
 }
 export const escHtml = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// Enter that really means "done" - not the Enter that picks a word while writing Japanese, Chinese or Korean (IME).
+// isComposing, and keyCode 229 for Safari, which ends the composition before this keydown (Modern Web Guidance).
+export function enterKey(e) { return e.key === "Enter" && !e.isComposing && e.keyCode !== 229; }
