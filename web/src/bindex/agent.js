@@ -23,6 +23,8 @@ const TOOLS = [
       condition: { type: "string", enum: ["none", "gt", "gte", "lt", "lte", "eq", "between"] }, a: { type: "number" }, b: { type: "number" }, where: { type: "string", enum: ["here", "all"] } }, required: ["measure"] } },
   { name: "make_report", description: "Make one of BindLens's exact reports from the documents and get its facts. Reports: " + REPORTS.map(r => r.id).join(", ") + ", mentions (every line about some words). Use words for find/person/rows/columns/mentions; dates as YYYY-MM-DD.",
     input_schema: { type: "object", properties: { report: { type: "string", enum: [...REPORTS.map(r => r.id), "mentions"] }, words: { type: "string" }, from: { type: "string" }, to: { type: "string" }, where: { type: "string", enum: ["here", "all"] } }, required: ["report"] } },
+  { name: "analyze_documents", description: "Answer EXACTLY a question about many documents at once, by reading every one of them: which has the highest or lowest value (total, deposit, price...), the sum or average of a value, how many are above/below a number, which falls due first or last, which dates have passed, what falls due in a period (this month, next week, in March...), which documents mention a name, how many say yes or no about something (pets allowed...), or one value of two documents compared. Write the question as the person would, in any language. Returns the answer with the figures and their pages; prefer it to counting passages yourself.",
+    input_schema: { type: "object", properties: { question: { type: "string", description: "The question, e.g. \"¿qué factura tiene el total más alto?\" or \"what falls due this month?\"" } }, required: ["question"] } },
   { name: "list_documents", description: "The books and the documents in them (names, kinds, sizes).",
     input_schema: { type: "object", properties: { where: { type: "string", enum: ["here", "all"] } } } },
   // 1.0: things to do for the person (only when they ask for them)
@@ -40,6 +42,10 @@ const TOOLS = [
     input_schema: { type: "object", properties: { order: { type: "string" } }, required: ["order"] } },
 ];
 
+// the most useful first (a helper that takes only the first 8 still gets these)
+const ORDER = ["search_documents", "analyze_documents", "read_document", "app_command", "mark_in_documents", "add_reminder", "make_report", "count_values", "compare_documents", "make_quiz", "remember", "list_documents"];
+const SENT = TOOLS.toSorted((a, b) => (ORDER.indexOf(a.name) + 99) % 99 - (ORDER.indexOf(b.name) + 99) % 99);
+
 function system(place) {
   const today = new Date().toISOString().slice(0, 10);
   const books = placeOf("all").list.map(b => `${b.name} (${b.files.length})`).slice(0, 30).join("; ");
@@ -48,7 +54,8 @@ Be a thoughtful, capable assistant: understand what they really mean (typos, sla
 Today is ${today}. Where they are looking: ${place.label}. Their books: ${books || "none"}.
 How to work:
 - Use the tools to look in their documents before answering anything about them. Search more than once when needed, with other words, synonyms or the other language (documents may be in any language).
-- For any counting, adding up, average, highest or lowest of values in the documents, use count_values: never count by eye. For tables of deadlines, money, contacts and the like, use make_report.
+- For a question about many documents at once (which has the highest total, the sum or average of a value, how many are above a number, which falls due first, what falls due this month, which documents mention someone, how many allow something), use analyze_documents first: it reads every document and is exact. For other counting over values use count_values: never count by eye. For tables of deadlines, money, contacts and the like, use make_report.
+- A request with several parts ("sort them and then make a contents page", "find the contracts that end this year and remind me 30 days before"): do every part, in order, with the tools, before you answer; then say what you did for each part.
 - Put the passage number [n] right after each fact that comes from the documents.
 - If the documents do not say it, say so in one sentence and say what they do contain. Never invent names, dates, amounts or documents.
 - You may add general knowledge (what a clause usually means, how to calculate something, a draft email or letter from the facts found), saying clearly what does not come from their documents.
@@ -178,6 +185,19 @@ export async function agent(ctx) {
       addMemory(note);
       return "Saved in the person's memory: " + note;
     },
+    async analyze_documents({ question = "" }) {
+      const { analysisOf, analyze } = await import("./analyst.js");
+      const aq = analysisOf(question);
+      if (!aq) return "analyze_documents cannot answer that one exactly. Use search_documents, count_values or make_report instead.";
+      let got = {};
+      const ok = await analyze(aq, { signal, up: (p) => { got = { ...got, ...p }; if (p.busy) up({ busy: p.busy }); } });
+      if (!ok || !got.text) return "No documents there have that. Say so, or search with other words.";
+      // its numbers [1], [2]... become the numbers of this answer
+      const map = (got.hits || []).map(h => cite(h, h.t));
+      for (const c of got.cards || []) if (c.kind === "table") cards.push(c);
+      const rows = (got.cards || []).filter(c => c.kind === "table").flatMap(c => [c.title + ": " + c.columns.join(" | "), ...c.rows.slice(0, 15).map(r => "- " + r.cells.join(" | ")), c.foot || ""]);
+      return got.text.replace(/\[(\d+)\]/g, (m, k) => map[+k - 1] ? `[${map[+k - 1]}]` : "") + "\n" + rows.filter(Boolean).join("\n");
+    },
     async list_documents({ where: w }) {
       const pl = where(w, place);
       return pl.list.map(b => `Book "${b.name}": ` + b.files.slice(0, 80).map(f => `${f.name}${f.size ? ` (${Math.round(f.size / 1024)} KB)` : ""}`).join("; ") + (b.files.length > 80 ? ` and ${b.files.length - 80} more` : "")).join("\n") || "No books.";
@@ -196,11 +216,25 @@ export async function agent(ctx) {
   const messages = [{ role: "user", content: first }];
   let out = "", evidence = "";
   const show = (s, warn = "") => up({ kind: rep ? "report" : "answer", rep, figures, notes, hits: [...hits], text: s, extract: [], cards: [...cards], warn });
-  for (let round = 0; round < 4; round++) {
+  const { thinker } = await import("./think.js");
+  const th = thinker(up);
+  const label = (c) => {
+    const i = c.input || {};
+    switch (c.name) {
+      case "search_documents": return S("Searched: {0}", String(i.query || "").slice(0, 60));
+      case "read_document": return S("Read «{0}»", String(i.document || "").slice(0, 60));
+      case "count_values": return S("Counted the values");
+      case "make_report": return S("Made the report: {0}", i.report || "");
+      case "analyze_documents": return S("Analysed: {0}", String(i.question || "").slice(0, 80));
+      case "list_documents": return S("Looked at the list of documents");
+      default: return S("Did: {0}", String(i.order || i.what || i.text || c.name).slice(0, 60));
+    }
+  };
+  for (let round = 0; round < 6; round++) {
     if (signal?.aborted) return;
-    const last = round === 3;
+    const last = round === 5;
     up({ busy: S("Thinking...") });
-    const r = await cloudCall({ system: system(place), messages, tools: TOOLS, tool_choice: last ? { type: "none" } : { type: "auto" }, max_tokens: 900, signal,
+    const r = await cloudCall({ system: system(place), messages, tools: SENT, tool_choice: last ? { type: "none" } : { type: "auto" }, max_tokens: 900, signal,
       onText: (s) => { up({ busy: "" }); show(s); } });
     out = r.text || out;
     const calls = r.content.filter(c => c.type === "tool_use");
@@ -209,7 +243,8 @@ export async function agent(ctx) {
     const results = [];
     for (const c of calls) {
       let res;
-      try { res = run[c.name] ? await run[c.name](c.input || {}) : "Unknown tool."; } catch (e) { res = "The tool failed: " + (e && e.message || e); }
+      const st = th.add(label(c));
+      try { res = run[c.name] ? await run[c.name](c.input || {}) : "Unknown tool."; th.done(st); } catch (e) { res = "The tool failed: " + (e && e.message || e); th.fail(st); }
       evidence += "\n" + String(res);
       results.push({ type: "tool_result", tool_use_id: c.id, content: String(res).slice(0, 12000) });
     }
@@ -217,6 +252,7 @@ export async function agent(ctx) {
   }
   // 1.0: figures in the answer that nothing it read has are pointed out
   const bad = out ? unsupported(out, evidence + " " + text + " " + history) : [];
+  if (th.count) { th.note(bad.length ? S("Checked the answer: some figures are not in your documents") : S("Checked the figures of the answer against what I read")); th.close(); }
   show(out || (cards.length ? "" : S("I could not find anything about it in {0}. Try other words, or ask me for a report.", place.label)), bad.length ? S("Check this: I could not find {0} in your documents.", bad.join(", ")) : "");
   return true;
 }

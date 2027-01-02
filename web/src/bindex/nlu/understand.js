@@ -415,3 +415,16 @@ export function parse(text, ctx = {}) {
 
 // the features, for training (scripts/nlu)
 export { featuresOf };
+
+// for a request with several parts ("ordena las facturas y luego haz un índice"): the action word a part begins with
+// (after "y", "también", "me"...), or null; and whether the part names a colour or a kind of thing
+export function leadOf(text) {
+  const { toks } = tokensOf(String(text || ""));
+  for (const t of toks) { const w = fixWord(t.n); if (w) t.n = w; }
+  const tags = conceptsOf(toks);
+  let i = 0;
+  while (i < toks.length && /^(y|e|and|et|und|tambien|also|aussi|auch|anche|tambem|luego|then|ademas|plus|me|te|nos|bitte|por|favor|please|porfa|ahora|now|despues|puis|dann|poi|depois)$/.test(toks[i].n)) i++;
+  const act = [...(tags[i] || [])].find(c => c.startsWith("A_") && c !== "A_WANT");
+  const all = new Set(tags.flatMap(x => [...x]));
+  return { verb: act ? toks[i].n : null, action: act || null, colour: all.has("C_COLOR"), kinds: [...all].filter(c => c.startsWith("K_")), toks: toks.map(t => t.n) };
+}

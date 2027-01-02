@@ -332,8 +332,8 @@ async function bindex(env, body, origin) {
   if (!id) return json({ error: "sign in again" }, 401, origin);
   if (bxTooMany(id)) return json({ error: "slow down" }, 429, origin);
   const messages = Array.isArray(body.messages) ? body.messages : [];
-  const size = JSON.stringify(messages).length, tools = Array.isArray(body.tools) ? body.tools.slice(0, 8) : undefined;
-  if (!messages.length || size > 200000 || (tools && JSON.stringify(tools).length > 16000)) return json({ error: "bad request" }, 400, origin);
+  const size = JSON.stringify(messages).length, tools = Array.isArray(body.tools) ? body.tools.slice(0, 16) : undefined;
+  if (!messages.length || size > 200000 || (tools && JSON.stringify(tools).length > 24000)) return json({ error: "bad request" }, 400, origin);
   const req = { max_tokens: Math.min(1500, Math.max(64, body.max_tokens | 0 || 700)), system: String(body.system || "").slice(0, 8000), messages,
     tools: tools && tools.length ? tools : undefined, tool_choice: body.tool_choice && typeof body.tool_choice === "object" ? body.tool_choice : undefined };
   const sse = { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": origin, "Vary": "Origin", "X-Content-Type-Options": "nosniff" };

@@ -304,7 +304,45 @@ function ChooseCard({ c }) {
     </div>
   );
 }
-const CARDS = { marked: MarkedCard, task: TaskCard, compare: CompareCard, quiz: QuizCard, memory: MemoryCard, choose: ChooseCard };
+// a table of facts from many documents (Bindex the analyst): each row opens its document at the page
+function TableCard({ c }) {
+  const [all, setAll] = useState(false);
+  const rows = all ? c.rows : c.rows.slice(0, 8);
+  return (
+    <div class="bxcard bxtab">
+      {c.title && <b class="bxtabt">{c.title}</b>}
+      <div class="bxtabw" tabIndex={0} role="region" aria-label={c.title || ""}>
+        <table>
+          <thead><tr>{c.columns.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
+          <tbody>{rows.map((r, i) => (
+            <tr key={i}>{r.cells.map((x, k) => <td key={k}>{k === 0 && r.go ? <button class="bxlink" onClick={() => go(r.go)}>{x}</button> : x}</td>)}</tr>
+          ))}</tbody>
+        </table>
+      </div>
+      {(c.rows.length > 8 && !all) && <button class="bxmini" onClick={() => setAll(true)}>{_t("Show all ({0})", c.rows.length + (c.more || 0))}</button>}
+      {c.foot && <p class="bxtabf">{c.foot}</p>}
+    </div>
+  );
+}
+// one part of a request with several parts: its number and its own result
+function StepCard({ c }) {
+  return <div class="bxstepr"><span class="bxstepn" aria-hidden="true">{c.n}</span><div class="grow"><Message m={c.m} /></div></div>;
+}
+// how Bindex is thinking: the steps, ticked as they are done; folded up under one line when it has finished
+function Steps({ m }) {
+  const st = m.steps || [];
+  if (!st.length) return null;
+  const working = !!m.busy || st.some(s => s.state === "doing");
+  return (
+    <details class="bxsteps" open={working || undefined}>
+      <summary>{working ? S("Thinking...") : (m.stepsTitle || S("Thinking..."))}</summary>
+      <ol>{st.map((s, i) => (
+        <li key={i} class={"bxst " + s.state}><span class="bxsti" aria-hidden="true">{s.state === "done" ? "✓" : s.state === "fail" ? "!" : s.state === "doing" ? <i class="bxspin" /> : "·"}</span><span>{s.t}</span></li>
+      ))}</ol>
+    </details>
+  );
+}
+const CARDS = { marked: MarkedCard, task: TaskCard, compare: CompareCard, quiz: QuizCard, memory: MemoryCard, choose: ChooseCard, table: TableCard, step: StepCard };
 function Cards({ m }) {
   const list = [CARDS[m.kind] ? m : null, ...(m.cards || [])].filter(Boolean);
   return list.map((c, i) => { const C = CARDS[c.kind]; return C ? <C key={i} c={c} /> : null; });
@@ -315,6 +353,7 @@ function Message({ m }) {
   return (
     <div class="bxm">
       {m.understood ? <p class="bxgot"><Icon n="sparkle" size={12} />{m.understood}</p> : null}
+      <Steps m={m} />
       {m.kind === "report" && m.rep ? <ReportCard m={m} /> : null}
       {m.kind === "summary" && m.doc ? <div class="bxdoc"><Icon n="file" size={14} />{m.doc.f.name}<small>{_t("{0} pages", m.doc.pages)}</small></div> : null}
       {m.kind !== "report" && m.text ? <Rich text={m.text} hits={m.hits} terms={m.terms} /> : null}

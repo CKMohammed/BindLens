@@ -19,7 +19,7 @@ import { rerank } from "./ai.js";
 const n0 = (v) => Number(v || 0).toLocaleString(sayLoc());
 const words = (s) => String(s || "").split(/\s+/).length;
 
-export async function act(text, { scope = "auto", prev = null, signal, up, wantReport = false, history = "", force = null }) {
+export async function act(text, { scope = "auto", prev = null, signal, up, wantReport = false, history = "", force = null, inStep = false }) {
   // the answer comes in the language of the question (a short "y la del coche?" keeps the last one)
   // (not clear from the words: the language before, else the one of this browser, else the app's)
   const nav = (() => { try { const l = String(navigator.language || "").slice(0, 2).toLowerCase(); return ["es", "fr", "de", "it", "pt"].includes(l) ? l : null; } catch (e) { return null; } })();
@@ -34,9 +34,26 @@ export async function act(text, { scope = "auto", prev = null, signal, up, wantR
   const about = wantReport || force ? null : aboutApp(text);
   if (about) { up({ kind: "answer", hits: [], extract: [], text: about, busy: "", plan: { action: "answer", text, lang, keywords: [], query: "" } }); return; }
   if (!wantReport) {
-    const { understand, skillFor } = await import("./intent.js");
+    const { understand, skillFor, contextNow } = await import("./intent.js");
+    // several things asked at once ("ordena las facturas y luego haz un índice"): a plan, done part by part
+    if (!force && !inStep) {
+      const { stepsOf, runSteps } = await import("./multi.js");
+      const parts = stepsOf(text, contextNow(prev));
+      if (parts.length > 1) { await runSteps(parts, { act: (t, o) => act(t, { ...o, inStep: true }), up, signal, history, prev }); return; }
+    }
     u = await understand(text, { prev, force, signal });
     if (signal?.aborted) return;
+    // a question about many documents at once ("¿qué factura tiene el total más alto?", "¿qué vence este mes?"):
+    // every document is read and its facts compared, added up, counted or sorted - exactly, with the pages
+    if ((!force || force === "ask") && !u.howto && (["ask", "stats", "compare"].includes(u.intent) || u.conf < 0.75 || (u.choose && u.choose.length))) {
+      const { analysisOf, analyze } = await import("./analyst.js");
+      let aq = analysisOf(text);
+      if (aq && u.intent === "compare" && aq.op !== "compare") aq = null;
+      if (aq) {
+        try { if (await analyze(aq, { up, signal })) { up({ busy: "", plan: { action: "answer", skill: "analyze", text, lang, keywords: aq.field, query: aq.field.join(" "), u: { intent: "ask", slots: u.slots } } }); return; } }
+        catch (e) { if (signal?.aborted || e?.name === "AbortError") return; console.warn("analyst", e); }
+      }
+    }
     const keep = { action: u.intent === "ask" ? "answer" : "skill", skill: u.intent, text, lang, keywords: [], query: "", u: { intent: u.intent, slots: u.slots } };
     // "¿cómo firmo un documento?", "how do I merge PDFs?": it can do it at once
     if (u.howto && u.intent !== "ask" && u.conf >= 0.5 && !force) {
@@ -135,6 +152,7 @@ async function factIn(text, u, up) {
   if (!x) return false;
   const t = fold(text);
   if (!(u.flags && u.flags.question) && !/^(dime|dame|tell me|give me|dis-moi|dis moi|donne-moi|sag mir|gib mir|dimmi|dammi|diz-me|da-me)\b/.test(t)) return false;
+  { const { rangeOf } = await import("./analyst.js"); if (rangeOf(" " + t.replace(/[¿?¡!.,;:]/g, " ") + " ")) return false; }
   if (/\b(resum|summar|de que (va|trata)|what is (it|this) about|zusammenfass|riassum|resum)/.test(t)) return false;
   const pages = await pagesOf(x.f).catch(() => []);
   if (!pages.some(p => p && p.trim())) return false;

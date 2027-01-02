@@ -9,6 +9,7 @@ import { fold } from "./text.js";
 
 const SURE = 0.55, UNSURE = 0.2;
 
+export function contextNow(prev = null) { return context(prev); }
 function context(prev) {
   const files = [], names = [];
   for (const b of books.value) { names.push(b.name); for (const f of b.files) files.push(f.name); }
