@@ -20,6 +20,9 @@ import { rerank } from "./ai.js";
 const n0 = (v) => Number(v || 0).toLocaleString(sayLoc());
 const words = (s) => String(s || "").split(/\s+/).length;
 
+const RADAR_RE = / (?:revisa(?:me)? (?:(?:mis|los|todos mis|todos los) (?:documentos|papeles|archivos|facturas|contratos)|este libro|mi biblioteca|todo)|que (?:deberia|debo|tendria que) saber|algo importante|hay algo (?:raro|importante|que (?:deba|debo) saber)|que hay de nuevo|que tengo pendiente|analiza (?:(?:mis|todos mis|los) documentos|este libro|mi biblioteca)|what should i know|anything important|anything i should know|review (?:my|the|this) (?:documents|library|files|book)|check (?:my|the) (?:documents|library|files)|briefing|what s new|qu est ce que je (?:dois|devrais) savoir|quelque chose d important|verifie mes documents|revois mes documents|was sollte ich wissen|gibt es (?:etwas|was) wichtiges|prufe? meine dokumente|pruefe? meine dokumente|cosa dovrei sapere|c e qualcosa di importante|controlla i miei documenti|o que (?:devo|deveria) saber|ha algo importante|reve os meus documentos|verifica os meus documentos)(?= )/;
+const ORGANIZE_RE = / (?:organiza(?:me|r)?|organizalo|organizala|pon(?:me)? orden|pon(?:les|me)? (?:un )?nombres? (?:claros?|mejores)|nombres claros|renombra (?:todos )?(?:los|mis) (?:documentos|archivos)|dales (?:un )?nombres?|organize|organise|tidy up|clean up my (?:library|documents|files)|sort out my|rename (?:all )?(?:my|the) (?:documents|files)|better names|mets de l ordre|range mes (?:documents|fichiers)|organisiere|raume (?:meine|die) (?:dokumente|bibliothek) auf|ordne meine|organizza|metti in ordine|rinomina (?:i|tutti i) documenti|arruma|organiza os|poe ordem|renomeia)(?= )/;
+const READSCANS_RE = / (?:lee(?:me)? (?:los|mis|todos los) (?:escaneos|documentos escaneados|escaneados)|lee los escaneos|read (?:the|my|all the) scan(?:s|ned documents)|lis les (?:scans|documents scannes)|lies die scans|leggi le scansioni|le as digitalizacoes)(?= )/;
 const DOC_INTENTS = ["open", "mark", "unmark", "ask", "rotate", "blank", "delete_page", "extract", "goto", "sign", "stamp", "note", "share", "print", "remind", "quiz", "edit_text", "watermark", "compress", "split", "rename"];
 export async function act(text, { scope = "auto", prev = null, signal, up, wantReport = false, history = "", force = null, inStep = false }) {
   // the answer comes in the language of the question (a short "y la del coche?" keeps the last one)
@@ -35,6 +38,20 @@ export async function act(text, { scope = "auto", prev = null, signal, up, wantR
   if (!wantReport && !force && /^\s*[¿¡]?\s*(?:(?:y|and|et|und|e)\s+)?(?:que (?:puedes|sabes|se puede) hacer|what (?:can|else can) you do|what do you do|que (?:peux|sais)[- ]tu faire|qu[\s'’]*est[- ]ce que tu (?:peux|sais) faire|tu (?:peux|sais) faire quoi|was kannst du(?: alles| machen| tun)?|was (?:koennen|können) sie|cosa (?:sai|puoi) fare|o que (?:podes|pode|sabes|consegues) fazer)\b/i.test(fold(text))) { help({ up }); up({ busy: "" }); return; }
   const about = wantReport || force ? null : aboutApp(text);
   if (about) { up({ kind: "answer", hits: [], extract: [], text: about, busy: "", plan: { action: "answer", text, lang, keywords: [], query: "" } }); return; }
+  if (!wantReport && !force && !inStep) {
+    const ft0 = " " + fold(text).replace(/[¿?¡!.,;:]/g, " ").replace(/\s+/g, " ") + " ";
+    // "revisa mis documentos", "¿qué debería saber?": Bindex looks by itself and says what matters
+    if (RADAR_RE.test(ft0)) { const { radar } = await import("./radar.js"); await radar({ up, signal }); up({ busy: "", plan: { action: "skill", skill: "radar", text, lang, keywords: [], query: "", u: { intent: "radar", slots: {} } } }); return; }
+    // "organiza mi biblioteca", "ponles nombres claros": a clear name (and a book) for each document
+    if (ORGANIZE_RE.test(ft0) && !/\b(por|by|par|nach|per)\s+(fecha|nombre|tamano|date|name|size|datum|data|nome)\b/.test(ft0)) { const { organizePlan } = await import("./organize.js"); await organizePlan({ up, signal }); up({ busy: "", plan: { action: "skill", skill: "organize", text, lang, keywords: [], query: "", u: { intent: "organize", slots: {} } } }); return; }
+    // "lee los escaneos": their words are read now
+    if (READSCANS_RE.test(ft0)) {
+      const pl = placeOf("auto");
+      const ok = await readScans(pl.kind === "doc" ? placeOf("book") : pl, up, signal);
+      up({ kind: "answer", hits: [], extract: [], busy: "", text: ok ? S("Done: I read the scans. Now I can find what they say.") : S("There is no scan without words here.") });
+      return;
+    }
+  }
   if (!wantReport) {
     const { understand, skillFor, contextNow } = await import("./intent.js");
     // several things asked at once ("ordena las facturas y luego haz un índice"): a plan, done part by part
@@ -274,7 +291,7 @@ async function factIn(text, u, up) {
 }
 
 // the scans without words of a place, read now (a few): true when some were read
-async function readScans(place, up, signal) {
+export async function readScans(place, up, signal) {
   // the index knows which documents have no words once it has read them all
   const r = await ensure(place.list, { cachedOnly: true });
   if (r.unread.length) await readRest(r.unread, { signal });

@@ -15,7 +15,7 @@ import { placeOf, warmUp } from "../bindex/library.js";
 import { countOf } from "../reports/out.js";
 import { REPORTS } from "../reports/run.js";
 import { _t, loc } from "../i18n.js";
-import { S } from "../bindex/say.js";
+import { S, SN } from "../bindex/say.js";
 import "./bindex.css";
 import { enterKey } from "../util.js";
 
@@ -324,6 +324,74 @@ function TableCard({ c }) {
     </div>
   );
 }
+// what Bindex found by itself (radar.js): each finding, and what can be done about it
+function RadarCard({ c }) {
+  const [done, setDone] = useState({});
+  const act = async (a, key) => {
+    if (a.remind) { const { addReminders } = await import("../bindex/radar.js"); const n = await addReminders(a.remind); setDone({ ...done, [key]: SN(n, "Done: {0} reminder in your tasks.", "Done: {0} reminders in your tasks.", n) }); return; }
+    if (a.go) { go(a.go); setTimeout(() => send(a.say), 700); return; }
+    send(a.say);
+  };
+  const ics = async () => {
+    const { calendarFile } = await import("../bindex/radar.js");
+    const url = URL.createObjectURL(new Blob([calendarFile(c.cal)], { type: "text/calendar" }));
+    const a = document.createElement("a"); a.href = url; a.download = "bindlens.ics"; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+  return (
+    <div class="bxcard bxradar">
+      {c.items.map((it, i) => (
+        <div key={i} class={"bxri " + it.kind}>
+          <span class="bxric" aria-hidden="true">{it.icon}</span>
+          <div class="grow">
+            <p>{it.go ? <button class="bxlink" onClick={() => go(it.go)}>{it.text}</button> : it.text}</p>
+            {it.detail && it.detail.length ? <ul>{it.detail.map((d, k) => <li key={k}>{d}</li>)}</ul> : null}
+            {it.actions && it.actions.length ? <div class="bxchoose">{it.actions.map((a, k) => done[i + ":" + k] ? <span key={k} class="bxtabf">{done[i + ":" + k]}</span> : <button key={k} class="bxchip" onClick={() => act(a, i + ":" + k)}>{a.label}</button>)}</div> : null}
+          </div>
+        </div>
+      ))}
+      {c.cal && c.cal.length ? <button class="bxmini" onClick={ics}><Icon n="calendar" size={13} /> {S("Put these dates in my calendar ({0})", c.cal.length)}</button> : null}
+    </div>
+  );
+}
+// the clear names Bindex proposes (organize.js): each can be left out or changed; nothing changes until a button
+function OrganizeCard({ c }) {
+  const [rows, setRows] = useState(c.rows);
+  const [state, setState] = useState("");
+  const [undo, setUndo] = useState(null);
+  const n = rows.filter(r => r.on).length;
+  const set = (i, o) => setRows(rows.map((x, k) => k === i ? { ...x, ...o } : x));
+  const apply = async (withBooks) => {
+    setState("working");
+    const { organizeApply } = await import("../bindex/organize.js");
+    setUndo(await organizeApply(rows.filter(r => r.on), { withBooks }));
+    setState("done");
+  };
+  return (
+    <div class="bxcard bxorg">
+      <div class="bxtabw" tabIndex={0} role="region" aria-label={S("New name")}>
+        <table>
+          <thead><tr><th scope="col"><span class="sr">{S("Change")}</span></th><th scope="col">{S("Now")}</th><th scope="col">{S("New name")}</th>{c.multi && <th scope="col">{S("Book")}</th>}</tr></thead>
+          <tbody>{rows.map((r, i) => (
+            <tr key={r.id} class={r.on ? "" : "off"}>
+              <td><input type="checkbox" checked={r.on} disabled={!!state} onChange={(e) => set(i, { on: e.target.checked })} aria-label={r.from} /></td>
+              <td class={r.unclear ? "bxold" : ""}>{r.from}</td>
+              <td><input class="bxname" value={r.to} disabled={!!state || !r.on} onInput={(e) => set(i, { to: e.target.value })} aria-label={S("New name")} /></td>
+              {c.multi && <td>{r.group || ""}</td>}
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      {!state && <div class="bxchoose">
+        <button class="bxchip on" disabled={!n} onClick={() => apply(false)}>{S("Give them these names ({0})", n)}</button>
+        {c.multi && <button class="bxchip" disabled={!n} onClick={() => apply(true)}>{S("Names, and a book for each thing")}</button>}
+      </div>}
+      {state === "working" && <p class="bxtabf">{S("Working on it...")}</p>}
+      {state === "done" && <p class="bxtabf">{S("Done: the documents have their new names.")} <button class="bxlink" onClick={async () => { const { organizeUndo } = await import("../bindex/organize.js"); await organizeUndo(undo || []); setState("undone"); }}>{S("Undo")}</button></p>}
+      {state === "undone" && <p class="bxtabf">{S("Undone: everything is as it was.")}</p>}
+    </div>
+  );
+}
 // one part of a request with several parts: its number and its own result
 function StepCard({ c }) {
   return <div class="bxstepr"><span class="bxstepn" aria-hidden="true">{c.n}</span><div class="grow"><Message m={c.m} /></div></div>;
@@ -342,7 +410,7 @@ function Steps({ m }) {
     </details>
   );
 }
-const CARDS = { marked: MarkedCard, task: TaskCard, compare: CompareCard, quiz: QuizCard, memory: MemoryCard, choose: ChooseCard, table: TableCard, step: StepCard };
+const CARDS = { marked: MarkedCard, task: TaskCard, compare: CompareCard, quiz: QuizCard, memory: MemoryCard, choose: ChooseCard, table: TableCard, step: StepCard, radar: RadarCard, organize: OrganizeCard };
 function Cards({ m }) {
   const list = [CARDS[m.kind] ? m : null, ...(m.cards || [])].filter(Boolean);
   return list.map((c, i) => { const C = CARDS[c.kind]; return C ? <C key={i} c={c} /> : null; });
@@ -380,7 +448,7 @@ function Message({ m }) {
 }
 
 // the examples in the language of the window, or (in an answer) in the language Bindex is speaking
-const examples = (t = _t) => [t("Make a report of the deadlines in this book"), t("Everyone with their email and phone"), t("Summarise this document")];
+const examples = (t = _t) => [t("Review my documents and tell me what matters"), t("Organise my library with clear names"), t("Make a report of the deadlines in this book"), t("Everyone with their email and phone"), t("Summarise this document")];
 
 function Help() {
   return (

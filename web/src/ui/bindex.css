@@ -234,3 +234,24 @@
 
 /* the free AI, offered under an answer that did not go well */
 .bxoffer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--accent-soft);font-size:12.5px}
+
+/* what Bindex found by itself */
+.bxradar{gap:2px}
+.bxri{display:flex;gap:10px;align-items:flex-start;padding:8px 2px;border-top:1px solid color-mix(in srgb,var(--ink) 7%,transparent)}
+.bxri:first-child{border-top:0}
+.bxri p{margin:0}
+.bxri ul{margin:4px 0 0;padding-left:16px;font-size:12.5px;color:color-mix(in srgb,var(--ink) 70%,transparent)}
+.bxric{flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--accent-soft);color:var(--accent)}
+.bxri.high .bxric,.bxri.gap .bxric,.bxri.dup .bxric{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.bxri.pay .bxric,.bxri.end .bxric{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.bxri .bxchoose{margin-top:6px}
+/* the clear names proposed */
+.bxorg td{vertical-align:middle}
+.bxorg tr.off td{opacity:.55}
+.bxorg .bxold{color:color-mix(in srgb,var(--ink) 60%,transparent)}
+.bxname{width:100%;min-width:180px;font:inherit;font-size:12.5px;padding:3px 6px;border:1px solid color-mix(in srgb,var(--ink) 14%,transparent);border-radius:6px;background:var(--panel);color:var(--ink)}
+.bxchip.on{background:var(--accent);color:#fff;border-color:transparent}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.bxri p .bxlink{color:var(--ink);text-decoration:none}
+.bxri p .bxlink:hover{text-decoration:underline}
+.bxorg .bxold{text-decoration:none;font-style:italic}

@@ -63,7 +63,7 @@ export function stepsOf(text, ctx = {}) {
 }
 
 // "renovarlos", "pay them", "les renouveler", "sie verlängern", "rinnovarli", "renová-los": one for each thing found before
-const EACH = /\p{L}(?:los|las|les)\b|\b(?:them|each|each one|every one|cada uno|cada una|todos ellos|todas ellas|les|leur|chacun|chacune|sie alle|jeden|jede|ognuno|ciascuno|ciascuna|li|le|cada um|cada uma|eles|elas|-los|-las)\b/iu;
+const EACH = /\p{L}(?:los|las|les)\b|\b(?:them|each|each one|every one|cada uno|cada una|chaque|jede[nrs]?|ognuno|ciascuno|cada um|cada uma|todos ellos|todas ellas|les|leur|chacun|chacune|sie alle|jeden|jede|ognuno|ciascuno|ciascuna|li|le|cada um|cada uma|eles|elas|-los|-las)\b/iu;
 const BEFORE = /(\d{1,3}|un|una|one|a|une|ein|einen|eine|uno|um|uma)\s+(d[ií]as?|semanas?|mes(?:es)?|days?|weeks?|months?|jours?|semaines?|mois|tage?n?|wochen?|monate?n?|giorni|giorno|settimane?|mesi|mese|dias?)\s+(?:antes|before|avant|vorher|davor|vor|prima|antes)/i;
 
 function eachReminder(step, found) {
@@ -74,7 +74,7 @@ function eachReminder(step, found) {
   // what to do: the verb of the request without "recuérdame" and without the pronoun ("renovarlos" -> "renovar")
   let what = step.replace(/^[\s¿¡]*(?:y\s+|and\s+|et\s+|und\s+|e\s+)?(?:por favor[,]?\s+)?(?:recu[eé]rdame(?:\s+(?:que|de))?|av[ií]same(?:\s+(?:para|de))?|remind me(?:\s+to)?|rappelle-moi(?:\s+de)?|erinnere mich(?:\s+daran)?(?:,)?|ricordami(?:\s+di)?|lembra-me(?:\s+de)?|lembre-me(?:\s+de)?)\s*/i, "");
   what = what.replace(BEFORE, " ").replace(/\s+(?:de\s+que|before|avant|bevor|prima che|antes de)\s+.*$/i, "").replace(/\s+(?:de\s+que\s+)?(?:venzan?|caduquen?|expiren?|terminen?|expire|expires|they expire|they end)\b.*$/i, "");
-  what = what.replace(/(\p{L}{3,}?(?:ar|er|ir))(?:los|las|les|lo|la)\b/iu, "$1").replace(/-(?:los|las|lo|la|les)\b/i, "").replace(/\b(?:them|each|it|les|la|le|sie|li|le)\b/gi, " ").replace(/\s+/g, " ").replace(/[.,;!?\s]+$/, "").trim();
+  what = what.replace(/\b(?:cada uno|cada una|each one|every one|chacun|chacune|jeden|jede|ognuno|ciascuno|cada um|cada uma)\b/gi, " ").replace(/(\p{L}{3,}?(?:ar|er|ir))(?:los|las|les|lo|la)\b/iu, "$1").replace(/-(?:los|las|lo|la|les)\b/i, "").replace(/\b(?:them|each|it|les|la|le|sie|li|le)\b/gi, " ").replace(/\s+/g, " ").replace(/[.,;!?\s]+$/, "").trim();
   what = what ? what.charAt(0).toUpperCase() + what.slice(1) : S("Reminder");
   const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const tasks = [], late = [];
