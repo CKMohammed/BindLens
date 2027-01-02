@@ -6,12 +6,13 @@ import { summaryOf, countOf, docsOf } from "../reports/out.js";
 import { parseDatesAt, RE, allMatches, amountValue, NAME_IN_TEXT, looksLikeName } from "../reports/patterns.js";
 import { currentFile, currentBook, view, books } from "../state.js";
 import { _t, _n, loc, isEs } from "../i18n.js";
-import { S, SN, setSayLang, langOf, sayLoc } from "./say.js";
+import { S, SN, setSayLang, langOf, sayLoc, sayLang } from "./say.js";
 import { numberQuestion, isTemp, isMoney } from "./numbers.js";
 import { makePlan, cleanQuery } from "./plan.js";
 import { brain, streamText, room, summarizer } from "./ai.js";
 import { placeOf, ensure, readRest, search, pagesOf, noWords, numbersIn } from "./library.js";
 import { terms, fold } from "./text.js";
+import { thinker } from "./think.js";
 import { otherNames } from "./words.js";
 import { skillOf, runSkill, memoryBlock, unsupported } from "./skills.js";
 import { rerank } from "./ai.js";
@@ -19,6 +20,7 @@ import { rerank } from "./ai.js";
 const n0 = (v) => Number(v || 0).toLocaleString(sayLoc());
 const words = (s) => String(s || "").split(/\s+/).length;
 
+const DOC_INTENTS = ["open", "mark", "unmark", "ask", "rotate", "blank", "delete_page", "extract", "goto", "sign", "stamp", "note", "share", "print", "remind", "quiz", "edit_text", "watermark", "compress", "split", "rename"];
 export async function act(text, { scope = "auto", prev = null, signal, up, wantReport = false, history = "", force = null, inStep = false }) {
   // the answer comes in the language of the question (a short "y la del coche?" keeps the last one)
   // (not clear from the words: the language before, else the one of this browser, else the app's)
@@ -41,8 +43,62 @@ export async function act(text, { scope = "auto", prev = null, signal, up, wantR
       const parts = stepsOf(text, contextNow(prev));
       if (parts.length > 1) { await runSteps(parts, { act: (t, o) => act(t, { ...o, inStep: true }), up, signal, history, prev }); return; }
     }
-    u = await understand(text, { prev, force, signal });
+    // what the words make sure of, before the model: "haz un círculo sobre el total" is marking (with a circle);
+    // "hazla más llamativa" after a cover is that cover made again in another style
+    let must = force;
+    if (!must) {
+      const ft = fold(text);
+      const { CIRCLE_RE, BOX_RE } = await import("./skills.js");
+      const { wantsRestyle } = await import("./coverart.js");
+      const { topicsOf } = await import("./finder.js");
+      if ((CIRCLE_RE.test(ft) || BOX_RE.test(ft)) && !/\?\s*$/.test(text)) must = "mark";
+      else if (/^\s*(?:busca(?:me)?|encuentra(?:me)?|localiza(?:me)?|find|look for|get me|cherche|trouve|suche|finde|cerca|trova|procura|encontra)\s+(?:la|el|las|los|mi|mis|the|my|le|la|les|ma|mon|mes|die|der|das|meine[nr]?|il|lo|la|i|le|o|a|os|as|meu|minha)\s/.test(ft) && topicsOf(text).length && /\b(factura|recibo|contrato|poliza|seguro|nomina|extracto|bill|invoice|contract|policy|payslip|statement|facture|contrat|rechnung|vertrag|fattura|bolletta|contratto|fatura|conta)\b/.test(ft) && !/\b(palabra|word|mot|wort|parola|palavra|que diga|that says)\b/.test(ft)) must = "open";
+      // (not when the request is clearly something else: "markiere alle Beträge gelb" after a cover is marking)
+      else if (prev && prev.u && prev.u.intent === "cover" && wantsRestyle(text) && !/\?\s*$/.test(text) && !(await (async () => { const { parse } = await import("./nlu/understand.js"); const p0 = parse(text, {}); return p0.intent !== "cover" && p0.intent !== "ask" && p0.conf >= 0.7; })())) must = "cover";
+      else if (wantsRestyle(text) && /^\s*(?:y\s+|pues\s+|mejor\s+|ahora\s+)?(?:hazla|hazlo|ponla|ponlo|dejala|dejalo|cambiala|make it|rends la|fais la|mach sie|mache sie|rendila|falla|faz a|deixa a)\b/.test(ft) && currentBook.value && currentBook.value.files.some(f => /^(portada|cover|car[aá]tula|couverture|deckblatt|copertina|capa)\b/i.test(f.name))) must = "cover";
+    }
+    u = await understand(text, { prev, force: must, signal });
+    if (must === "cover" && !force) u = { ...u, slots: { ...u.slots, restyle: true } };
+    if (u.intent === "compare" && !/[«"“]/.test(text)) {
+      const { topicsOf, bestByMeaning } = await import("./finder.js");
+      const m = /^(.*?)\s+(?:con|y|with|and|to|avec|et|mit|und|con|e|com|a)\s+(?:la|el|las|los|the|le|les|die|der|das|il|lo|o|a)?\s*(?:de|del|of|du|von|vom|di|do|da)?\s*(.+?)[?.!\s]*$/i.exec(text.replace(/^\s*(?:compara(?:me)?|comparar|compare|comparez|compare[rz]|vergleiche|vergleichen|confronta|compara)\s+/i, ""));
+      if (m && topicsOf(m[1]).length) {
+        const a = await bestByMeaning(m[1]);
+        // the second one says only what is different ("la de diciembre"): the first one's words come along
+        const second = topicsOf(m[2]).length ? m[2] : m[1].replace(/\b(?:de|del|of|du|von|di|do)\s+\p{L}+(?:\s+(?:de\s+)?\d{4})?\s*$/u, "") + " de " + m[2];
+        const b = await bestByMeaning(second);
+        const A = a.one || a.some[0], Bd = b.one || b.some[0];
+        if (A && Bd && A.f.id !== Bd.f.id) text = `compara «${A.f.name.replace(/\.[^.]{1,5}$/, "")}» con «${Bd.f.name.replace(/\.[^.]{1,5}$/, "")}»`;
+      }
+    }
+    if (must === "mark" && !force) u = { ...u, explain: "" };
     if (signal?.aborted) return;
+    // the document said by what it is ("la factura de luz", "el contrato del piso", "the electricity bill"):
+    // found by its name and by what its pages say; when two or three fit, Bindex asks which
+    if (!u.slots.docName && !u.slots.bookName && DOC_INTENTS.includes(u.intent)) {
+      const { topicsOf, bestByMeaning } = await import("./finder.js");
+      if (topicsOf(text).length || u.intent === "open") {
+        up({ busy: S("Looking for the document...") });
+        let { one, some } = await bestByMeaning(text);
+        if (signal?.aborted) return;
+        const tps = topicsOf(text).map(x => x.id);
+        if (tps.length && !(one || some[0]) || (tps.length && !(one || some[0]).why.some(w => tps.includes(w)))) {
+          const scans = await readScans(placeOf("auto"), up, signal);
+          if (scans) ({ one, some } = await bestByMeaning(text));
+        }
+        // when the request is about something ("luz", "agua"), the document must be about that too
+        if (tps.length) { const fits = (y) => y && y.why.some(w => tps.includes(w)); if (!fits(one)) one = null; some = some.filter(fits); if (!one && some.length === 1) one = some[0]; }
+        if (one) { u = { ...u, slots: { ...u.slots, docName: one.f.name }, foundBy: one }; }
+        else if (some.length > 1 && u.intent !== "open") {
+          const recent = some.toSorted((a, b) => (b.date || 0) - (a.date || 0))[0];
+          u = { ...u, slots: { ...u.slots, docName: recent.f.name }, foundBy: recent, others: some.filter(y => y !== recent).map(y => y.f.name.replace(/\.[^.]{1,5}$/, "")) };
+        }
+        else if (some.length > 1) {
+          up({ kind: "choose", understood: S("Which one do you mean?"), text: S("These documents fit. Which one?"), choose: some.map(y => ({ label: y.f.name.replace(/\.[^.]{1,5}$/, ""), say: text.replace(/[.?!\s]+$/, "") + " «" + y.f.name.replace(/\.[^.]{1,5}$/, "") + "»" })), original: text, busy: "", plan: { action: "choose", text, lang } });
+          return;
+        }
+      }
+    }
     // a question about many documents at once ("¿qué factura tiene el total más alto?", "¿qué vence este mes?"):
     // every document is read and its facts compared, added up, counted or sorted - exactly, with the pages
     if ((!force || force === "ask") && !u.howto && (["ask", "stats", "compare"].includes(u.intent) || u.conf < 0.75 || (u.choose && u.choose.length))) {
@@ -102,7 +158,7 @@ export async function act(text, { scope = "auto", prev = null, signal, up, wantR
   if (prev && plan.action === "answer" && (/^\s*[¿¡]?\s*(y|e|o|and|or|what about|how about|tambien|also|entonces|then)\b/i.test(text) || own.length <= 1))
     plan.carry = [prev.query, ...(prev.keywords || []), prev.text || ""].filter(Boolean).join(" ");
   plan.text = text;
-  const ctx = { text, plan, place, signal, up, history };
+  const ctx = { text, plan, place, signal, up, history, u };
   try {
     if (plan.action === "help") return help(ctx);
     if (plan.action === "summary") return await summary(ctx);
@@ -144,6 +200,7 @@ function aboutApp(text) {
 // ---- one document's answer: "¿cuál es el total de la factura 1050?", "quand expire le contrat de la lettre 1230 ?"
 // The lines of that document with the words of the question (or their other names), each with its page.
 const MANY = /\b(libros?|book|books|biblioteca|library|todos|todas|all|every|cada|livres?|buch|bucher|libri|livros?|tous|toutes|alle|tutti|tutte|facturas|contratos|documentos|invoices|contracts|documents|factures|contrats|rechnungen|vertrage|fatture|contratti|documenti|faturas|contratos)\b/;
+const HOW_MUCH_PAY = /\b(cuanto (?:es|son|vale|sale|cuesta) (?:la|el) (?:factura|recibo|cuota)|how much is the (?:bill|invoice)|combien (?:fait|coute) la facture|wie hoch ist die rechnung|quanto (?:e|costa) la (?:bolletta|fattura)|quanto e a (?:fatura|conta)|cuanto (?:tengo|tienes|hay|debo|se debe) que pagar|cuanto (?:debo|hay que pagar)|lo que (?:tengo|hay) que pagar|importe a pagar|total a pagar|how much (?:do i|i|we|do we) (?:owe|have to pay|need to pay|must pay)|how much is (?:due|the bill|it)|what do i owe|amount due|combien (?:je dois|dois je|faut il payer|est ce que je dois)|montant a payer|wie viel (?:muss ich|schulde ich)|zahlbetrag|quanto devo (?:pagare)?|quanto c e da pagare|quanto (?:tenho|devo) (?:de |que )?pagar|valor a pagar)\b/;
 async function factIn(text, u, up) {
   const sl = u.slots || {};
   let x = null;
@@ -160,25 +217,85 @@ async function factIn(text, u, up) {
   const nameT = new Set(terms(x.f.name.replace(/\.[^.]+$/, "")));
   const want = terms(cleanQuery(text)).filter(w => w.length > 2 && !GENERIC.test(w) && !nameT.has(w) && !/^\d+$/.test(w));
   if (!want.length) return false;
+  const name0 = x.f.name.replace(/\.[^.]+$/, "");
+  const others = u.others && u.others.length ? "\n" + S("(There are others like it: {0}.)", u.others.map(n => "«" + n + "»").join(", ")) : "";
+  // "¿cuánto tengo que pagar?", "how much do I owe?": the one amount to pay of the document, and its date
+  if (HOW_MUCH_PAY.test(t)) {
+    const { amountToPay, factsOf } = await import("./analyst.js");
+    const due = await amountToPay(x.f);
+    if (due) {
+      const facts = await factsOf(x.f);
+      const dd = facts.find(y => y.dates.length && /(due|venc|vence|cargo|pago|payment|zahl|fallig|faellig|scad|echeance|limite|direct debit)/.test(y.fline) && !/(bill date|emision|emitid|issued|periodo|period)/.test(y.fline));
+      up({ kind: "answer", extract: [], terms: want, hits: [{ f: x.f.id, b: x.b.id, fn: x.f.name, p: due.p, t: due.line }, ...(dd ? [{ f: x.f.id, b: x.b.id, fn: x.f.name, p: dd.p, t: dd.line }] : [])],
+        text: S("In \"{0}\":", name0) + "\n• " + S("To pay: {0}", due.raw) + (due.label ? " (" + due.label + ")" : "") + (dd ? "\n• " + dd.line : "") + others });
+      return true;
+    }
+  }
   const all = new Set([...want, ...terms(otherNames(want.join(" ")).join(" "))]);
   const has = (w) => all.has(w) || [...all].some(a => a.length > 4 && w.length > 4 && (w.startsWith(a) || a.startsWith(w)));
+  // the words of what the question is about ("alquiler" -> "renta mensual"): they count less than its own words
+  const { topicsOf } = await import("./finder.js");
+  const topicW = new Set(topicsOf(text).flatMap(tp => terms([...tp.phrases, ...tp.words].join(" "))).filter(w => w.length > 3 && !all.has(w)));
+  const howMuch = /\b(cuanto|cuanta|cuantos|how much|combien|wie viel|wieviel|quanto|quanta|precio|price|cuesta|cost)\b/.test(t);
+  const when = /\b(cuando|when|quand|wann|quando|fecha|date|datum|data)\b/.test(t);
+  const yearly = /\b(al ano|anual|por ano|a year|per year|annual|yearly|par an|annuel|pro jahr|jahrlich|jaehrlich|all anno|annuale)\b/.test(t);
   const segs = [];
   pages.forEach((pt, p) => {
     for (const raw of String(pt || "").split(/\n+|\s+·\s+/)) {
       const s = raw.replace(/\s+/g, " ").trim();
       if (s.length < 3 || s.length > 320) continue;
-      const hit = new Set(terms(s).filter(has)).size;
-      if (hit) segs.push({ s, p, score: hit * 2 + (/:/.test(s) ? 1 : 0) + (/\d/.test(s) ? 1 : 0) });
+      const tw = terms(s);
+      const hit = new Set(tw.filter(has)).size, th = Math.min(2, new Set(tw.filter(w => topicW.has(w))).size);
+      // "¿cuánto cuesta?": an amount is an answer even when no word of the question is in its line
+      const hasDate = /\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{1,2}\s+(?:de\s+)?\p{L}{3,}\s+(?:de\s+)?\d{4}/u.test(s);
+      if (!hit && !th && !(howMuch && /(€|\$|£|\beur\b|\d[.,]\d{2}\b)/i.test(s)) && !(when && hasDate)) continue;
+      let score = hit * 2 + th * 0.7 + (/:/.test(s) ? 1 : 0) + (/\d/.test(s) ? 1 : 0);
+      if (howMuch && /(€|\$|£|\beur\b|\d[.,]\d{2}\b)/i.test(s)) score += 3;
+      if (when && /\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{1,2}\s+(?:de\s+)?\p{L}{3,}\s+(?:de\s+)?\d{4}/u.test(s)) score += 3;
+      if (yearly && /\b(anual|annual|yearly|per year|a year|annuel|par an|jahrlich|jaehrlich|pro jahr|annuale|all anno|anual|por ano)\b/.test(fold(s))) score += 2.5;
+      if (howMuch && !hit && !th && !/(€|\$|£|\beur\b|\d[.,]\d{2}\b)/i.test(s)) continue;
+      segs.push({ s, p, score });
     }
   });
   if (!segs.length) return false;
   segs.sort((a, b) => b.score - a.score || a.p - b.p);
   const top = segs[0].score;
   const lines = [...new Map(segs.filter(z => z.score >= top - 1).map(z => [z.s, z])).values()].slice(0, 3);
-  const name = x.f.name.replace(/\.[^.]+$/, "");
+  // "¿cuánto me cuesta al año?" and the document says a month: the year is worked out
+  let year = "";
+  if (yearly && /\b(mensual|al mes|monthly|per month|a month|mensuel|par mois|monatlich|pro monat|mensile|al mese|mensal|por mes)\b/.test(fold(lines[0].s))) {
+    const { moneyOf12 } = await import("./analyst.js");
+    const y = moneyOf12(lines[0].s);
+    if (y) year = "\n" + S("In a year: {0} (12 × {1}).", y.year, y.month);
+  }
   up({ kind: "answer", extract: [], terms: want, hits: lines.map(l => ({ f: x.f.id, b: x.b.id, fn: x.f.name, p: l.p, t: l.s })),
-    text: S("In \"{0}\":", name) + "\n" + lines.map(l => "• " + l.s).join("\n") });
+    text: S("In \"{0}\":", name0) + "\n" + lines.map(l => "• " + l.s).join("\n") + year + others });
   return true;
+}
+
+// the scans without words of a place, read now (a few): true when some were read
+async function readScans(place, up, signal) {
+  // the index knows which documents have no words once it has read them all
+  const r = await ensure(place.list, { cachedOnly: true });
+  if (r.unread.length) await readRest(r.unread, { signal });
+  const names = noWords(place.list);
+  const files = place.list.flatMap(b => b.files.map(f => ({ b, f }))).filter(x => names.includes(x.f.name) && /\.pdf$/i.test(x.f.name)).slice(0, 6);
+  if (!files.length) return false;
+  const th = thinker(up);
+  const st = th.add(SN(files.length, "Reading {0} scan (its words are not in it yet)", "Reading {0} scans (their words are not in them yet)", files.length));
+  try {
+    const { readScannedDoc } = await import("../ocr.js");
+    let k = 0;
+    for (const x of files) {
+      if (signal?.aborted) return false;
+      k++;
+      await readScannedDoc(x.f, (i, n) => up({ busy: S("Reading the scan {0} of {1}: «{2}», page {3} of {4}", k, files.length, x.f.name, i + 1, n) }), { lang: sayLang() });
+    }
+    th.done(st);
+    await ensure(place.list, { cachedOnly: false });
+    return true;
+  } catch (e) { th.fail(st, S("I could not read the scans here: {0}", String(e && e.message || e))); return false; }
+  finally { th.close(); }
 }
 
 // ---- a question about numbers: the values that fit, counted, added up, the highest and the lowest
@@ -275,6 +392,30 @@ async function answer(ctx) {
     if (res2.hits.length) { wider = true; place = all; res = res2; }
   }
   if (signal?.aborted) return;
+  // nothing found, and some documents are scans without words: Bindex reads them now (a few at a time), then looks again
+  if (!res.hits.length && !ctx.scansRead) {
+    const names = noWords(place.list);
+    const files = place.list.flatMap(b => b.files.map(f => ({ b, f }))).filter(x => names.includes(x.f.name) && /\.pdf$/i.test(x.f.name)).slice(0, 6);
+    if (files.length) {
+      ctx.scansRead = true;
+      const th = thinker(up);
+      const st = th.add(SN(files.length, "Reading {0} scan (its words are not in it yet)", "Reading {0} scans (their words are not in them yet)", files.length));
+      try {
+        const { readScannedDoc } = await import("../ocr.js");
+        let k = 0;
+        for (const x of files) {
+          if (signal?.aborted) return;
+          k++;
+          await readScannedDoc(x.f, (i, n) => up({ busy: S("Reading the scan {0} of {1}: «{2}», page {3} of {4}", k, files.length, x.f.name, i + 1, n) }), { lang: sayLang() });
+        }
+        th.done(st);
+        await ensure(place.list, { cachedOnly: false });
+        res = await search(place.list, { q, phrases, k: 6 });
+        th.note(res.hits.length ? S("Looked again, with the words of the scans") : S("Looked again: not in the scans either"));
+      } catch (e) { th.fail(st, S("I could not read the scans here: {0}", String(e && e.message || e))); }
+      th.close();
+    }
+  }
   res = await sharper(text, place, q, phrases, res);
   await present(ctx, res, place, wider, unread.length);
   // the documents not read yet: read now, and the answer changes if they hold a better one
@@ -308,9 +449,20 @@ async function present(ctx, res, place, wider, still, again = false) {
   const hits = res.hits;
   const more = still ? " " + SN(still, "(I am still reading {0} more document.)", "(I am still reading {0} more documents.)", still) : "";
   if (!hits.length) {
+    // an order Bindex did not understand ("hazla más bonita" with nothing before): it says so and offers what is near,
+    // instead of saying it found nothing
+    const question = /\?\s*$/.test(text) || /^\s*[¿]/.test(text) || (ctx.u && ctx.u.flags && ctx.u.flags.question);
+    const aiOffer = brain.value.state === "cloud-offer";
+    if (!question && ctx.u && !again) {
+      const { intentName } = await import("./nlu/describe.js");
+      const alts = [ctx.u.intent, ...(ctx.u.alt || []).map(a => a.intent)].filter((x, i, a) => x && x !== "ask" && a.indexOf(x) === i).slice(0, 3);
+      up({ kind: alts.length ? "choose" : "answer", choose: alts.map(it => ({ intent: it, label: intentName(it) })), original: text, hits: [], extract: [], aiOffer,
+        text: S("I did not understand what you want me to do.") + " " + (alts.length ? S("Is it one of these?") : S("Tell me in other words, for example «circle the total», «make a cover» or «what does the contract say about pets?»")) });
+      return;
+    }
     const scans = noWords(place.list);
     const extra = scans.length ? " " + SN(scans.length, "{0} document has no words yet (a scan): {1}. Open it and read the words of its scanned pages, and I will find what it says.", "{0} documents have no words yet (scans): {1}. Open them and read the words of their scanned pages, and I will find what they say.", scans.length, scans.slice(0, 3).join(", ")) : "";
-    up({ kind: "answer", hits: [], extract: [], text: S("I could not find anything about it in {0}. Try other words, or ask me for a report.", place.label) + extra + more });
+    up({ kind: "answer", hits: [], extract: [], aiOffer, text: S("I could not find anything about it in {0}. Try other words, or ask me for a report.", place.label) + extra + more });
     return;
   }
   const lead = (again ? S("Updated with the documents I have just read.") + " " : "") + (wider ? S("It is not in this book; I found it in other books.") + " " : "");
@@ -657,7 +809,8 @@ function templateNote(rep, figures) {
 async function summary(ctx) {
   const { place, signal, up } = ctx;
   let f = view.value === "book" && currentFile.value ? currentFile.value : null;
-  if (!f || (place.kind !== "doc" && namedFile(ctx.text, place.list) && namedFile(ctx.text, place.list).id !== f.id && !/\b(este|esta|this)\b/i.test(ctx.text))) f = namedFile(ctx.text, placeOf("all").list) || f;
+  if (place.kind === "doc" && place.list[0] && place.list[0].files[0]) f = place.list[0].files[0];
+  else if (!f || (place.kind !== "doc" && namedFile(ctx.text, place.list) && namedFile(ctx.text, place.list).id !== f.id && !/\b(este|esta|this)\b/i.test(ctx.text))) f = namedFile(ctx.text, placeOf("all").list) || f;
   if (!f) { up({ kind: "answer", text: S("Open a document first, then ask me to summarise it.") }); return; }
   up({ busy: S("Reading \"{0}\"...", f.name) });
   const raw = await pagesOf(f);

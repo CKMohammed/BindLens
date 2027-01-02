@@ -4,6 +4,7 @@
 // (the build puts MuPDF's WebAssembly file next to its script; MuPDF finds it there)
 import { _t } from "../i18n.js";
 const mupdf = await import("mupdf");
+import { drawDesign } from "./design.js";
 
 const docs = new Map(); // key -> {doc, pdf, mime, name, journal}
 
@@ -392,6 +393,9 @@ function graftWithSource(dst, src, at) {
       po.put("BLSource", dst.newString(html.asString()));
       po.put("BLSourceN", so.get("BLSourceN").isNull() ? 1 : so.get("BLSourceN").asNumber());
     }
+    // a designed cover keeps how it was made, so it can be made again in another style
+    const cv = so.get("BLCover");
+    if (!cv.isNull()) dst.loadPage(at + i).getObject().put("BLCover", dst.newString(cv.asString()));
   }
 }
 
@@ -1629,6 +1633,25 @@ const api = {
       graftWithSource(d.pdf, src, at);
       return pageSizes(d.doc);
     });
+  },
+
+  // a designed page (a cover): shapes and words drawn into a new one-page PDF; meta is kept in the page
+  designPdf(spec, meta) {
+    let u8 = drawDesign(mupdf, spec);
+    if (meta) {
+      const pdf = mupdf.Document.openDocument(u8, "application/pdf").asPDF();
+      pdf.loadPage(0).getObject().put("BLCover", pdf.newString(JSON.stringify(meta)));
+      u8 = pdf.saveToBuffer("compress").asUint8Array().slice();
+    }
+    return { __transfer: [u8.buffer], value: u8 };
+  },
+  // how the designed cover on this page was made, or null
+  coverAt(key, page) {
+    const d = get(key);
+    if (!d.pdf || page >= d.pdf.countPages()) return null;
+    const v = d.pdf.loadPage(page).getObject().get("BLCover");
+    if (v.isNull()) return null;
+    try { return JSON.parse(v.asString()); } catch (e) { return null; }
   },
 
   // the written page (or pages) around this page: {html, start, n} or null

@@ -132,6 +132,8 @@ const EMBEDDERS = ["@cf/google/embeddinggemma-2", "@cf/baai/bge-m3"];
 const who = new Map();     // proof -> {id, at}: so a question does not ask Google (or Dodo) every time
 const per = new Map();     // user -> times of their last calls
 async function bxWho(env, body) {
+  // without an account: a small share of the free AI for each connection (the person said yes to it in the app)
+  if (body.anon && !body.token && !body.key) return body.ip ? "ip:" + body.ip : "";
   const proof = body.token ? "t:" + body.token : body.key ? "k:" + body.key + ":" + body.key_id : "";
   if (!proof || proof.length > 5200) return "";
   const c = who.get(proof);
@@ -145,7 +147,9 @@ async function bxWho(env, body) {
 function bxTooMany(id) {
   const now = Date.now(), w = (per.get(id) || []).filter(t => now - t < 86400000);
   w.push(now); per.set(id, w); if (per.size > 5000) per.clear();
-  // a fair share of the free AI: 60 calls an hour and 150 a day for one person (a question is 2-3 calls)
+  // a fair share of the free AI: 60 calls an hour and 150 a day for one person (a question is 2-3 calls);
+  // without an account, 15 an hour and 40 a day for one connection
+  if (id.startsWith("ip:")) return w.filter(t => now - t < 3600000).length > 15 || w.length > 40;
   return w.filter(t => now - t < 3600000).length > 60 || w.length > 150;
 }
 
@@ -365,6 +369,7 @@ export default {
     if (tooMany(req.headers.get("CF-Connecting-IP") || "?")) return json({ error: "slow down" }, 429, origin);
     let body = {};
     try { body = await req.json(); } catch (e) { return json({ error: "bad request" }, 400, origin); }
+    body.ip = req.headers.get("CF-Connecting-IP") || "";
     if (url.pathname === "/bindex/rerank") {
       try { return await bindexRerank(env, body, origin); } catch (e) { return json({ error: "ai did not answer" }, 502, origin); }
     }

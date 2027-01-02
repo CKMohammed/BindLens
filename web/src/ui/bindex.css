@@ -231,3 +231,6 @@
 .bxstepr{display:flex;gap:8px;align-items:flex-start;border-top:1px solid color-mix(in srgb,var(--ink) 8%,transparent);padding-top:8px}
 .bxstepn{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:700;background:var(--accent-soft);color:var(--accent)}
 .bxstepr .bxm{padding:0;background:none;border:0;box-shadow:none}
+
+/* the free AI, offered under an answer that did not go well */
+.bxoffer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--accent-soft);font-size:12.5px}

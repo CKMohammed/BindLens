@@ -306,6 +306,13 @@ export async function wordsOf(file, { cachedOnly = false } = {}) {
   return v;
 }
 
+// the words of a document read again next time (its scanned pages have just been read)
+export async function forgetWords(file) {
+  const k = textKey(file);
+  textMem.delete(k);
+  try { await idb.del("text", k); } catch (e) { try { await idb.set("text", k, null); } catch (x) {} }
+}
+
 export async function setScannedWords(file, page, text) {
   const k = textKey(file);
   const v = await wordsOf(file);

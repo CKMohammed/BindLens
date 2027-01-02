@@ -299,7 +299,7 @@ function ChooseCard({ c }) {
   return (
     <div class="bxchoose">
       {(c.choose || []).map(o => (
-        <button key={o.intent} class="bxchip" disabled={done} onClick={() => { setDone(true); send(c.original, { force: o.intent }); }}>{o.label}</button>
+        <button key={o.intent || o.say} class="bxchip" disabled={done} onClick={() => { setDone(true); o.say ? send(o.say) : send(c.original, { force: o.intent }); }}>{o.label}</button>
       ))}
     </div>
   );
@@ -366,6 +366,7 @@ function Message({ m }) {
       )}
       {m.keyFacts && m.keyFacts.length > 0 && <div class="bxkf">{m.keyFacts.map((k, i) => <div key={i}><b>{k.l}</b><span>{k.v}</span></div>)}</div>}
       <Cards m={m} />
+      {m.aiOffer ? <AiOffer /> : null}
       {m.warn ? <p class="bxwarn" role="note"><Icon n="info" size={13} />{m.warn}</p> : null}
       {m.kind === "help" && <Help />}
       {m.kind === "answer" || m.kind === "summary" ? <Sources hits={m.hits} text={m.text} terms={m.terms} /> : null}
@@ -395,6 +396,16 @@ function Help() {
   );
 }
 
+// the free AI in the cloud, asked for once (what is sent is said first)
+async function askCloud() {
+  const yes = await confirm(_t("Use the free AI in the cloud?"), _t("This device has no AI of its own. Bindex can use a free AI in the cloud (open models run by Cloudflare) to understand your questions and answer like an assistant. Only your question and the passages of your documents it needs are sent, through BindLens's helper; nothing is kept, and Cloudflare does not use them to train models. You can turn it off in Settings."));
+  if (yes) allowCloud(true);
+}
+// under an answer that did not go well: the same offer, where it is needed
+function AiOffer() {
+  if (brain.value.state !== "cloud-offer") return null;
+  return <div class="bxoffer"><Icon n="sparkle" size={13} /><span>{_t("With the free AI, Bindex understands any sentence.")}</span><button class="bxlink" onClick={askCloud}>{_t("Turn on the AI")}</button></div>;
+}
 // ---- what the AI of this computer is doing
 function BrainLine() {
   const b = brain.value;
@@ -405,10 +416,7 @@ function BrainLine() {
   if (b.state === "ready") return <div class="bxbrain on"><Icon n="sparkle" size={13} />{_t("AI on: it runs on this computer")}</div>;
   if (b.state === "cloud-offer") return (
     <div class="bxbrain"><span>{_t("Basic mode. Bindex understands much more with the free AI in the cloud.")}</span>
-      <button class="bxlink" onClick={async () => {
-        const yes = await confirm(_t("Use the free AI in the cloud?"), _t("This device has no AI of its own. Bindex can use a free AI in the cloud (open models run by Cloudflare) to understand your questions and answer like an assistant. Only your question and the passages of your documents it needs are sent, through BindLens's helper; nothing is kept, and Cloudflare does not use them to train models. You can turn it off in Settings."), { ok: _t("Turn it on") });
-        if (yes) allowCloud(true);
-      }}>{_t("Turn on the AI")}</button></div>
+      <button class="bxlink" onClick={askCloud}>{_t("Turn on the AI")}</button></div>
   );
   if (b.state === "cloud-limit") return <div class="bxbrain muted">{_t("Today's free AI is used up, so I work in basic mode until tomorrow.")}</div>;
   if (b.state === "cloud-failed") return (

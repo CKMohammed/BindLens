@@ -40,7 +40,9 @@ async function cloudThere() {
   if (cloudUp == null) cloudUp = fetch(PRO_API + "health", { cache: "no-store" }).then(r => r.json()).then(j => !!j.bindex).catch(() => false);
   return cloudUp;
 }
-export async function cloudPossible() { return !!helperProof() && await cloudThere(); }
+// the proof for the free AI: the account, or (without one) the connection - a small share a day
+const aiProof = () => helperProof() || { anon: 1 };
+export async function cloudPossible() { return await cloudThere(); }
 export function allowCloud(yes) {
   setSetting("bindexCloud", !!yes);
   detect();
@@ -69,7 +71,7 @@ try { let was = !!(store.value && store.value.token); store.subscribe((v) => { c
 // 1.0: the candidate passages of a search put in order by meaning (a reranking model in the cloud sees the question and
 // these passages only). Returns the passages' numbers, best first - their word score and their meaning score mixed
 export async function rerank(query, docs, { signal } = {}) {
-  const proof = helperProof();
+  const proof = aiProof();
   if (!proof || !docs.length) return null;
   try {
     const r = await fetch(PRO_API + "bindex/rerank", { method: "POST", signal, headers: { "Content-Type": "application/json" },
@@ -87,7 +89,7 @@ export async function rerank(query, docs, { signal } = {}) {
 }
 
 export async function cloudCall({ system = SYSTEM, messages, tools, tool_choice, max_tokens = 700, signal, onText }) {
-  const proof = helperProof();
+  const proof = aiProof();
   if (!proof) throw new Error("sign in");
   const r = await fetch(PRO_API + "bindex", { method: "POST", signal, headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...proof, system, messages, tools, tool_choice, max_tokens }) });

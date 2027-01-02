@@ -155,7 +155,7 @@ const today = () => { try { return new Date().toLocaleDateString(sayLoc(), { day
 
 // a new PDF in a book, put first (or where asked)
 const FRONT = /^(portada|cover|caratula|indice|índice|contents|sumario)\b/i;
-const isCover = (f) => /^(portada|cover|caratula)\b/i.test(f.name || "");
+const isCover = (f) => /^(portada|cover|caratula|car[aá]tula|couverture|deckblatt|titelblatt|copertina|capa)\b/i.test(f.name || "");
 async function saveFirst(book, name, bytes, { afterCover = false } = {}) {
   const taken = book.files.map(x => x.name);
   const nm = uniqueName(cleanName(name) + ".pdf", taken);
@@ -191,35 +191,61 @@ const FN = {
   async cover(sk, { text, up }) {
     const sl = sk.slots, t = sk.t;
     // a cover of one document only when a document is said ("a este pdf", «Contrato»); "esto" with a book open is the book
-    const docCover = sl ? !!(sl.docName || /\b(documento|pdf|archivo|fichero|document|file)\b/.test(t)) : THIS_DOC.test(t);
+    const t2 = t.replace(/\b(?:en |como |in |as |au |im |in |em )?(?:formato|format|format de|formato de)\s+pdf\b|\b(?:en|como|as a|as|in|au|im|em)\s+pdf\b/g, " ");
+    const docCover = sl ? !!(sl.docName || /\b(documento|pdf|archivo|fichero|document|file)\b/.test(t2)) : THIS_DOC.test(t2);
     const d0 = docCover ? docFor(text, sl) : null;
     const book = d0 ? null : bookFor(text, sl);
     if (!d0 && !book) return needBook(up);
     up({ busy: S("Making the cover...") });
+    const { coverSpec, styleFor, wantsRestyle, STYLE_NAMES } = await import("./coverart.js");
+    // "hazla más llamativa", "otro diseño", "en azul": the cover there is already is made again, in another style
+    const coverFile = d0 ? d0 : book && book.files.find(isCover) ? { b: book, f: book.files.find(isCover) } : null;
+    let before = null;
+    if (coverFile && (sl?.restyle || wantsRestyle(text))) {
+      try { const dc = await getDoc(coverFile.f); before = (await call("coverAt", dc.key, 0)) || { style: "band", palette: "vivid", old: true }; } catch (e) { before = null; }
+    }
+    if (before) {
+      const ORDER = ["band", "gradient", "geometric", "classic", "minimal"];
+      const look = styleFor(text, before.old ? null : before);
+      if (!before.old && look.style === before.style && look.palette === before.palette) look.style = ORDER[(ORDER.indexOf(look.style) + 1) % ORDER.length];
+      if (before.old && look.style === "band") look.style = "gradient";
+      const title2 = (sl && sl.title) || before.title || titleOf(text, d0 ? base(d0.f.name) : book.name);
+      const meta = { ...look, title: title2, sub: before.sub ?? (d0 ? "" : SN(book.files.length - 1, "{0} document", "{0} documents", book.files.length - 1)), list: before.list || [] };
+      const u8 = await call("designPdf", coverSpec({ ...meta, date: today() }), meta);
+      const bytes2 = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+      if (!(await editable(coverFile.f, up))) return;
+      await pageOp(coverFile.f, "insertPages", 0, bytes2);
+      await pageOp(coverFile.f, "deletePage", 1);
+      logChange(S("Bindex made a cover in"), coverFile.f.name);
+      openBook(coverFile.b.id, coverFile.f.id, 0);
+      say(up, S("Done: a new design for the cover, {0}. Ask for «more elegant», «simpler», «in blue» or «another design» and I change it again.", S(STYLE_NAMES[look.style])), { hits: [{ f: coverFile.f.id, b: coverFile.b.id, fn: coverFile.f.name, p: 0, t: "" }] });
+      return;
+    }
     const title = (sl && sl.title) || titleOf(text, d0 ? base(d0.f.name) : book.name);
     const sub = d0 ? "" : SN(book.files.length, "{0} document", "{0} documents", book.files.length);
     const withList = /\b(indice|contenido|lista|documentos que tiene|contents|index|list)\b/.test(t) && !d0;
-    let list = "";
+    let names = [];
     if (withList) {
       const { rows, more } = await contentsRows(book, false);
-      list = `<p><br></p><h2 style="text-align:center;font-size:12pt;color:#6e6a82;font-weight:normal">${esc(S("Contents"))}</h2>` +
-        `<p style="text-align:center;font-size:11pt;line-height:1.7">${rows.map(r => esc(r.name)).join("<br>")}${more ? "<br>" + esc(S("and {0} more", more)) : ""}</p>`;
+      names = rows.map(r => r.name.replace(/\.[^.]{1,5}$/, "")).slice(0, 11);
+      if (more || rows.length > 11) names.push(S("and {0} more", more + Math.max(0, rows.length - 11)));
     }
-    const html = `<p><br><br><br><br><br><br><br></p><h1 style="font-size:32pt;text-align:center;margin-bottom:12pt">${esc(title)}</h1>` +
-      (sub ? `<p style="text-align:center;font-size:14pt;color:#6e6a82">${esc(sub)}</p>` : "") +
-      `<p style="text-align:center;font-size:12pt;color:#6e6a82">${esc(today())}</p>` + list;
-    const bytes = await pdfOf(html);
+    // a designed cover: colours and shapes, the title big; its words can still be found and copied
+    const look = styleFor(text, null);
+    const meta = { ...look, title, sub, list: names };
+    const u8 = await call("designPdf", coverSpec({ ...meta, date: today() }), meta);
+    const bytes = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
     if (d0) {
       if (!(await editable(d0.f, up))) return;
       await pageOp(d0.f, "insertPages", 0, bytes);
       logChange(S("Bindex made a cover in"), d0.f.name);
-      say(up, S("Done: the cover is the first page of \"{0}\". You can change its words with Write (Edit this written page), or undo it (Ctrl+Z).", d0.f.name), { hits: [{ f: d0.f.id, b: d0.b.id, fn: d0.f.name, p: 0, t: "" }] });
+      say(up, S("Done: the cover is the first page of \"{0}\", with {1}. Ask for «more striking», «more elegant», «in blue» or «another design» and I change it; Ctrl+Z undoes it.", d0.f.name, S(STYLE_NAMES[look.style])), { hits: [{ f: d0.f.id, b: d0.b.id, fn: d0.f.name, p: 0, t: "" }] });
       return;
     }
     const f = await saveFirst(book, S("Cover") + " - " + title, bytes);
     logChange(S("Bindex made a cover in"), f.name, book.name);
     openBook(book.id, f.id, 0);
-    say(up, S("Done: \"{0}\" is the first document of \"{1}\". You can change its words with Write (Edit this written page).", f.name, book.name), { hits: [{ f: f.id, b: book.id, fn: f.name, p: 0, t: "" }] });
+    say(up, S("Done: \"{0}\" is the first document of \"{1}\", with {2}. Ask for «more striking», «more elegant», «in blue» or «another design» and I change it.", f.name, book.name, S(STYLE_NAMES[look.style])), { hits: [{ f: f.id, b: book.id, fn: f.name, p: 0, t: "" }] });
   },
 
   async contents(sk, { text, up }) {

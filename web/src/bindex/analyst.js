@@ -12,20 +12,25 @@ import { placeOf, ensure, readRest, pagesOf, keyOf } from "./library.js";
 import { parseDatesAt, MONTHS } from "../reports/patterns.js";
 import { S, SN, sayLoc, sayLang } from "./say.js";
 import { thinker } from "./think.js";
+import { topicsOf } from "./finder.js";
 
 // ---- the question
 const B = (s) => new RegExp("(?:^|\\s)(?:" + s + ")(?=\\s|$)");
 const MAX = B("mas alt[oa]s?|la mas alta|el mas alto|mayor(?:es)?|maxim[oa]s?|mas grandes?|mas car[oa]s?|highest|biggest|largest|greatest|most expensive|maximum|max|the most|plus eleve(?:e|s|es)?|plus grand(?:e|s|es)?|plus cher(?:e|s|es)?|maximale?|(?:le |la |les )?plus (?:eleve|grand|cher|haut)(?:e|s|es)?|hochste[nrs]?|groesste[nrs]?|grosste[nrs]?|teuerste[nrs]?|am hochsten|am meisten|piu alt[oaie]|maggiore|maggiori|piu grand[ei]|piu car[oaie]|massim[oaie]|mais alt[oa]s?|maior(?:es)?|mais car[oa]s?|maxim[oa]s?");
 const MIN = B("mas baj[oa]s?|menor(?:es)?|minim[oa]s?|mas pequen[oa]s?|mas barat[oa]s?|lowest|smallest|least|cheapest|minimum|min|plus bas(?:se|ses)?|plus petit(?:e|s|es)?|moins cher(?:e|s|es)?|minimale?|(?:le |la |les )?(?:plus (?:bas|petit)|moins cher)(?:e|s|es)?|niedrigste[nrs]?|kleinste[nrs]?|billigste[nrs]?|am niedrigsten|am wenigsten|piu bass[oaie]|minore|minori|piu piccol[oaie]|piu economic[oaih]e?|minim[oaie]|mais baix[oa]s?|mais barat[oa]s?");
-const SUM = B("suma[ns]?|sumar|sumad[oa]s?|en total|total de tod[oa]s|cuanto (?:es|hace|hacen|son) en total|add up|added up|sum|total of all|in total|altogether|combined|somme|au total|en tout|additionne[rz]?|insgesamt|zusammen|summe|addiere|zusammengerechnet|in totale|somma|sommare|sommati|no total|soma|somar|ao todo|quanto somam|somam");
+const SUM = B("he gastado|gastado|gaste|gastamos|he pagado|pague|hemos pagado|spent|have i spent|did i spend|have i paid|did i pay|ai je depense|depense|j ai paye|ausgegeben|habe ich bezahlt|bezahlt|ho speso|speso|ho pagato|gastei|paguei|tenho gasto|suma[ns]?|sumar|sumad[oa]s?|en total|total de tod[oa]s|cuanto (?:es|hace|hacen|son) en total|add up|added up|sum|total of all|in total|altogether|combined|somme|au total|en tout|additionne[rz]?|insgesamt|zusammen|summe|addiere|zusammengerechnet|in totale|somma|sommare|sommati|no total|soma|somar|ao todo|quanto somam|somam");
 const AVG = B("media|promedio|promedia|de media|en promedio|average|mean|on average|moyenne|en moyenne|moyen(?:ne)?|durchschnitt\\w*|mittelwert|im schnitt|in media|medi[oa]|media de|em media|medio|médio");
 const COUNT = B("cuant[oa]s|how many|combien|wie viele|wieviele|quant[ie]|quant[oa]s|quantas|quantos");
 const FIRST = B("vence primero|vencen primero|caduca primero|termina primero|expira primero|vence antes|vencen antes|caduca antes|termina antes|expira antes|acaba antes|primer[oa]s? en (?:vencer|caducar|terminar|expirar)|(?:mas|el mas|la mas) proxim[oa] en vencer|proxim[oa] (?:vencimiento|en vencer)|expires? first|ends? first|soonest|next to expire|next to end|first to expire|expire(?:nt)? (?:en premier|le premier|le plus tot)|prochain(?:e)? (?:echeance|a expirer)|lauft zuerst ab|endet zuerst|als (?:erstes|erster|erste) (?:ab|faellig|fallig)|zuerst fallig|scade (?:prima|per prim[oa])|il prim[oa] a scadere|prima scadenza|vence primeiro|termina primeiro|(?:o|a) primeir[oa] a (?:vencer|terminar)");
 const LAST = B("vence (?:mas tarde|el ultimo|la ultima|despues)|vencen (?:mas tarde|despues)|ultim[oa]s? en (?:vencer|caducar|terminar)|expires? last|ends? last|last to expire|latest to expire|expire(?:nt)? en dernier|le dernier a expirer|lauft zuletzt ab|endet zuletzt|als letztes|scade per ultim[oa]|l ultim[oa] a scadere|vence por ultimo|(?:o|a) ultim[oa] a (?:vencer|terminar)");
 const OVERDUE = B("vencid[oa]s?|caducad[oa]s?|atrasad[oa]s?|sin pagar|impagad[oa]s?|pendientes? de pago|overdue|expired|past due|unpaid|en retard|echu(?:e|s|es)?|expire(?:e|s|es)|impaye(?:e|s|es)?|uberfallig\\w*|ueberfaellig\\w*|abgelaufen\\w*|unbezahlt\\w*|scadut[oaie]|in ritardo|non pagat[oaie]|expirad[oa]s?|em atraso|por pagar|nao pag[oa]s?");
-const DUE = /(expir|valid until|valid to|renew|\bdue\b|deadline|\bends?\b|end date|caduc|venc|vencimiento|fecha limite|plazo|valid[oa] hasta|\bhasta el\b|termin|finaliz|echeance|prend fin|valable jusqu|fallig|faellig|lauft ab|laeuft ab|\bendet\b|ablauf|\bfrist|gultig bis|gueltig bis|scad|valido fino|prazo|renova|rinnov)/;
+const DUE = /(duracion|duration|duree|laufzeit|durata|duracao|cargo|direct debit|domiciliac|fecha limite|pay by|payer avant|zahlbar bis|abbuchung|addebito|debito|expir|valid until|valid to|renew|\bdue\b|deadline|\bends?\b|end date|caduc|venc|vencimiento|fecha limite|plazo|valid[oa] hasta|\bhasta el\b|termin|finaliz|echeance|prend fin|valable jusqu|fallig|faellig|lauft ab|laeuft ab|\bendet\b|ablauf|\bfrist|gultig bis|gueltig bis|scad|valido fino|prazo|renova|rinnov)/;
 const PAY = /\b(pagar|pago|pagos|pague|paga|pay|payment|payments|payer|paiement|paiements|regler|zahlen|zahlung\w*|bezahlen|pagare|pagamento|pagamenti|pagar|pagamentos)\b/;
 const MENTION = /(?:^|\s)(?:que|cuales|en que|en cuales|which|what|in which|quels?|quelles?|dans quels?|dans quelles?|welche[nrs]?|in welchen|quali|in quali|quais|em quais|em que)\s+(?:de (?:mis |los )?)?(?:documentos?|archivos?|ficheros?|facturas?|contratos?|cartas?|informes?|documents?|files?|invoices?|agreements?|contracts?|letters?|reports?|fichiers?|factures?|contrats?|lettres?|rapports?|dokumente?n?|dateien|rechnungen|vertrage?n?|vertraege?n?|briefe?n?|berichte?n?|documenti|fatture|contratti|lettere|relazioni|arquivos|faturas|cartas|relatorios)\b.*?\b(?:mencionan?|nombran?|hablan? de|habla de|aparecen?|salen?|contienen|contiene|dicen|citan|tienen la palabra|mention|mentions|name|names|talk about|talks about|refer to|refers to|contain|contains|include|includes|say|mentionnent|mentionne|parlent de|parle de|contiennent|contient|citent|erwahnen|erwaehnen|erwahnt|nennen|enthalten|enthalt|sprechen von|menzionano|menziona|parlano di|parla di|contengono|contiene|citano|mencionam|menciona|falam de|fala de|contem|citam)\b/;
+// "¿ha subido la luz?", "is the electricity more expensive?", "est-ce que l'électricité a augmenté ?"
+const TREND = /(?:^|\s)(?:ha subido|han subido|ha bajado|han bajado|sube|baja|subio|bajo|esta mas cara|esta mas barata|mas cara que|mas barata que|ha aumentado|ha disminuido|ha cambiado|gone up|went up|has gone up|increased|has increased|gone down|went down|decreased|more expensive|cheaper|has it changed|a augmente|augmente|a baisse|baisse|plus cher|moins cher|gestiegen|gesunken|teurer|billiger|ist .* gestiegen|e aumentat[oa]|e salit[oa]|e diminuit[oa]|e scess[oa]|piu car[oa]|meno car[oa]|subiu|desceu|aumentou|diminuiu|mais car[oa]|mais barat[oa])(?=\s)/;
+// "¿qué tengo que pagar?", "todo lo que tengo que pagar y cuándo", "what do I have to pay?"
+const UPCOMING = /(?:^|\s)(?:que tengo que|lo que tengo que|todo lo que|lista de|que me toca|que debo|what do i have to|what must i|everything i|list of|what is due|what s due|qu est ce que je dois|ce que je dois|tout ce que|was muss ich|alles was|cosa devo|tutto quello che|o que tenho de|o que tenho que|tudo o que|proximos pagos|proximos vencimientos|upcoming|next payments|prochains paiements|nachsten zahlungen|prossimi pagamenti|proximos pagamentos)(?=\s)/;
 const COMPARE = /(?:^|\s)(?:compara|comparar|comparame|compare|comparez|comparer|vergleiche|vergleich|vergleichen|confronta|confrontare|compara|comparar|diferencia|difference|differenza|diferenca|unterschied)(?=\s)/;
 const DECIDE = /(?:^|\s)(?:me conviene|conviene|deberia|debo|vale la pena|merece la pena|que hago con|should i|is it worth|do i need to|what should i do|est ce que je dois|dois je|vaut il la peine|faut il|sollte ich|lohnt es sich|muss ich|was soll ich|dovrei|vale la pena|conviene|cosa faccio|devo|vale a pena|compensa|o que faco)(?=\s)/;
 const WHICH = /(?:^|\s)(?:que|cuales|cual|which|what|quels?|quelles?|welche[nrs]?|quali|quale|quais|qual|lista|list|liste|dime|muestrame|show|zeig|mostra|elenca|busca|find|trouve|finde|trova|encontra)(?=\s)/;
@@ -126,6 +131,9 @@ export function analysisOf(text, now = new Date()) {
   const kind = KINDS.find(k => k.re.test(t)) || null;
   let op = null;
   const nums = [...new Set((t.match(/\b\d{3,}\b/g) || []))];
+  const tps0 = topicsOf(raw);
+  if (TREND.test(t) && (tps0.length || kind)) return { op: "trend", kind, field: [], text: raw, nums, topics: tps0.map(x => x.id), range: null, cond: null, all: ALL.test(t) };
+  if (!rangeOf(t, now) && !OVERDUE.test(t) && UPCOMING.test(t) && (PAY.test(t) || DUE.test(t))) return { op: "upcoming", kind, field: [], text: raw, nums, topics: tps0.map(x => x.id), range: null, cond: null, all: ALL.test(t) };
   if (COMPARE.test(t) && nums.length >= 2) op = "compare";
   else if (DECIDE.test(t) && (nums.length === 1 || /[«"“]/.test(raw))) op = "facts";
   else if (MENTION.test(t)) op = "mention";
@@ -148,7 +156,9 @@ export function analysisOf(text, now = new Date()) {
   rest = rest.replace(/\d[\d.,\s]*(?:€|eur|euros?|k|mil)?/g, " ").replace(FILLER, " ").replace(FILLER, " ").replace(RANGEW, " ").replace(RANGEW, " ");
   // Portuguese plurals in -ais: "totais" is "total"
   const field = terms(rest).map(w => /ai$/.test(w) ? w.slice(0, -2) + "al" : w).filter(w => w.length > 2 && !/^(vence|venc|caduc|expir|due|pagar|pay|fallig)/.test(w));
-  const q = { op, kind, range, cond, field, all: ALL.test(t), text: raw, nums };
+  const topicWords = new Set(topicsOf(raw).flatMap(tp => [...tp.words, ...tp.phrases].flatMap(w => terms(w))));
+  for (let i = field.length - 1; i >= 0; i--) if (topicWords.has(field[i])) field.splice(i, 1);
+  const q = { op, kind, range, cond, field, all: ALL.test(t), text: raw, nums, topics: topicsOf(raw).map(x => x.id) };
   if (op === "compare" && !field.length) return null;
   if (op === "mention") {
     const quoted = /[«"“„]([^»"”“]{2,60})[»"”“]/.exec(raw);
@@ -158,7 +168,7 @@ export function analysisOf(text, now = new Date()) {
     if (!q.topic) q.topic = [...raw.matchAll(/(?<![\p{L}\d])(\p{Lu}[\p{L}\d&.-]{2,})/gu)].map(m => m[1]).filter((w, i) => i > 0 && !GENERIC_DOC.test(w) && !KINDS.some(k => k.re.test(" " + fold(w) + " "))).join(" ");
     return q.topic ? q : null;
   }
-  if (["max", "min", "sum", "avg", "countIf"].includes(op) && !field.length && !(kind && kind.money) && !(cond && /€|eur|\$|£/.test(t))) return null;
+  if (["max", "min", "sum", "avg", "countIf"].includes(op) && !field.length && !(kind && kind.money) && !(cond && /€|eur|\$|£/.test(t)) && !q.topics.length) return null;
   if (op === "yesno" && !field.length) return null;
   if (op === "yesno") {
     const names = [...raw.matchAll(/(?<![\p{L}\d])(\p{Lu}[\p{L}\d&.-]{2,})/gu)].map(m => m[1]).filter((w, i) => i > 0 || !/^[¿¡]?\p{Lu}/u.test(raw.trim()) || raw.trim().indexOf(w) > 1).filter(w => !KINDS.some(k => k.re.test(" " + fold(w) + " ")));
@@ -171,6 +181,8 @@ export function analysisOf(text, now = new Date()) {
 
 // ---- the facts of one document (kept while the document does not change)
 const cache = new Map();
+// a document changed (its scan read, its text edited): its facts are taken out again
+import("../docs.js").then(({ onDocChange }) => onDocChange((fileId, what) => { if (what === "marks") return; for (const k of cache.keys()) if (k.startsWith(fileId + ":")) cache.delete(k); })).catch(() => {});
 async function factsOf(f) {
   const k = keyOf(f);
   if (cache.has(k)) return cache.get(k);
@@ -238,18 +250,32 @@ export async function analyze(q, { up, signal, now = new Date() }) {
   if (place.kind === "doc") place = placeOf("book");
   if (q.all) place = placeOf("all");
   let files = place.list.flatMap(b => b.files.map(f => ({ b, f })));
-  if (q.kind) {
+  if (q.kind && !q.topics?.length) {
     const kre = q.kind.name || q.kind.re;
     // the word itself first ("recibo" in a book of "Recibo de vencimento"), then any name of that kind
     const said = (q.kind.re.exec(" " + fold(q.text) + " ") || [])[0];
     const root = said ? stem(said.trim().split(/\s+/)[0]) : "";
     let mine = root.length >= 4 ? files.filter(x => fold(x.f.name).includes(root)) : [];
     if (!mine.length) mine = files.filter(x => kre.test(fold(x.f.name)));
+    // names that do not say it ("ElectricIrelandGas.pdf" is a bill): what the first page says counts too
+    if (files.length <= 400) {
+      const more = [];
+      for (const x of files) { if (mine.includes(x)) continue; const fs = await factsOf(x.f); const head = " " + fs.filter(y => y.p === 0).slice(0, 40).map(y => y.fline).join(" ") + " "; if (q.kind.re.test(head) || (q.kind.money && /\b(amount due|total a pagar|importe total|bill date|invoice date|fecha de factura|montant a payer|rechnungsbetrag|totale da pagare|valor a pagar)\b/.test(head))) more.push(x); }
+      mine = [...mine, ...more];
+    }
     if (mine.length) files = mine;
     else {
       const every = placeOf("all"), there = every.list.flatMap(b => b.files.map(f => ({ b, f }))).filter(x => kre.test(fold(x.f.name)));
       if (there.length) { files = there; place = every; }
     }
+  }
+  // "¿cuánto he gastado en luz?": the documents about that (by their names and pages)
+  const tps = topicsOf(q.text);
+  if (tps.length) {
+    const { findByMeaning } = await import("./finder.js");
+    const fit = await findByMeaning(q.text, { within: place.list });
+    const ok = new Set(fit.filter(y => y.why.some(w => tps.some(tp => tp.id === w))).map(y => y.f.id));
+    if (ok.size) files = files.filter(x => ok.has(x.f.id));
   }
   if (!files.length) return false;
   const label = place.kind === "all" ? S("all your books") : "«" + place.list[0].name + "»";
@@ -261,6 +287,7 @@ export async function analyze(q, { up, signal, now = new Date() }) {
   if (unread.length) await readRest(unread, { signal, progress: (n, of, name) => up({ busy: S("Reading {0} of {1}: {2}", n, of, name) }) });
   if (signal?.aborted) return true;
   const docs = [];
+  up({ busy: S("Reading the documents...") });
   await pool(files, 8, async (x) => { const facts = await factsOf(x.f); if (facts.read) docs.push({ ...x, facts }); }, signal);
   const order = new Map(files.map((x, i) => [x.f.id, i]));
   docs.sort((a, b) => order.get(a.f.id) - order.get(b.f.id));
@@ -274,7 +301,39 @@ export async function analyze(q, { up, signal, now = new Date() }) {
   const table = (title, columns, rows) => out.cards.push({ kind: "table", title, columns, rows: rows.slice(0, 50), more: Math.max(0, rows.length - 50) });
   let text = "";
 
-  if (q.op === "compare" || q.op === "facts") {
+  if (q.op === "trend") {
+    // the last two of them, by their dates: how much each one is, and how much it changed
+    const dated = [];
+    for (const x of docs) { const due = await amountToPay(x.f); const d0 = x.facts.find(y => y.p === 0 && y.dates.length && !DUE.test(y.fline)) || x.facts.find(y => y.dates.length); if (due && d0) dated.push({ x, due, d: d0.dates[0], fact: x.facts.find(y => y.line === due.line) || d0 }); }
+    if (dated.length < 2) { th.close(); up({ busy: "", steps: null }); return false; }
+    dated.sort((a, b) => b.d - a.d);
+    const [now1, before1] = dated;
+    th.note(S("Put them in order by their dates"));
+    const fmt = (y) => money({ v: y.due.v, cur: y.due.cur });
+    const diff = now1.due.v - before1.due.v, pct = before1.due.v ? Math.abs(diff) / before1.due.v * 100 : 0;
+    const pctS = pct.toLocaleString(sayLoc(), { maximumFractionDigits: 1 });
+    text = (Math.abs(diff) < 0.005 ? S("It is the same: «{0}» is {1}, like «{2}».", shortName(now1.x.f.name), fmt(now1), shortName(before1.x.f.name))
+      : diff > 0 ? S("Yes, it went up {0} ({1}%): «{2}» is {3}, and the one before, «{4}», was {5}.", money({ v: diff, cur: now1.due.cur }), pctS, shortName(now1.x.f.name), fmt(now1), shortName(before1.x.f.name), fmt(before1))
+      : S("No, it went down {0} ({1}%): «{2}» is {3}, and the one before, «{4}», was {5}.", money({ v: -diff, cur: now1.due.cur }), pctS, shortName(now1.x.f.name), fmt(now1), shortName(before1.x.f.name), fmt(before1))) + ` [${cite(now1.x, now1.fact)}] [${cite(before1.x, before1.fact)}]`;
+    table(S("From the newest"), [S("Document"), S("Date"), S("Amount"), S("Page")], dated.map(y => ({ cells: [shortName(y.x.f.name), day(y.d), fmt(y), String(y.due.p + 1)], go: { b: y.x.b.id, f: y.x.f.id, p: y.due.p } })));
+  } else if (q.op === "upcoming") {
+    // what is still to pay, the soonest first, with how much
+    const rows = [];
+    for (const x of docs) {
+      const due = await amountToPay(x.f);
+      const dd = x.facts.filter(y => y.dates.length && (DUE.test(y.fl) || (!y.label && DUE.test(y.fline))) && !NOT_DUE.test(y.fl || y.fline)).flatMap(y => y.dates.map(d => ({ d, fact: y }))).filter(z => z.d >= new Date(now.getFullYear(), now.getMonth(), now.getDate())).sort((a, b) => a.d - b.d)[0];
+      if (dd) rows.push({ x, d: dd.d, fact: dd.fact, due });
+    }
+    rows.sort((a, b) => a.d - b.d);
+    th.note(S("Sorted the dates"));
+    if (!rows.length) text = S("Nothing is still to pay in these documents: every date has passed.");
+    else {
+      const withMoney = rows.filter(y => y.due);
+      text = SN(rows.length, "{0} thing is still to come", "{0} things are still to come", rows.length) + (withMoney.length ? ": " + S("{0} in all.", money({ v: withMoney.reduce((s2, y) => s2 + y.due.v, 0), cur: withMoney[0].due.cur })) : ".") + " " + rows.slice(0, 3).map(y => `«${shortName(y.x.f.name)}» (${day(y.d)}${y.due ? ", " + y.due.raw : ""}) [${cite(y.x, y.fact)}]`).join(", ") + (rows.length > 3 ? "…" : ".");
+      out.found = rows.map(y => ({ b: y.x.b, f: y.x.f, d: y.d, p: y.fact.p }));
+      table(S("Still to come, the soonest first"), [S("Document"), S("Date"), S("When"), S("Amount"), S("Page")], rows.map(y => ({ cells: [shortName(y.x.f.name), day(y.d), when(y.d, now), y.due ? y.due.raw : "", String(y.fact.p + 1)], go: go(y.x, y.fact) })));
+    }
+  } else if (q.op === "compare" || q.op === "facts") {
     // the documents named by their numbers ("la factura 1050 y la 1051", "el contrato 1601")
     const named = q.nums.map(n => docs.find(x => new RegExp("(?:^|\\D)" + n + "(?:\\D|$)").test(x.f.name))).filter(Boolean);
     const quoted = [...q.text.matchAll(/[«"“]([^»"”]{2,80})[»"”]/g)].map(m => fold(m[1]));
@@ -317,6 +376,7 @@ export async function analyze(q, { up, signal, now = new Date() }) {
     let several = 0, labelSeen = "";
     for (const x of docs) {
       let best = null, bs = 0, n = 0;
+      if (!fieldSet.size) { const due = await amountToPay(x.f); if (due) { const fact = x.facts.find(y => y.line === due.line) || { p: due.p, line: due.line, label: due.label }; vals.push({ x, fact: { ...fact, label: fact.label || due.label }, v: due.v, cur: due.cur }); if (!labelSeen) labelSeen = S("the amount to pay"); continue; } }
       for (const fact of x.facts) {
         if (!fact.money) continue;
         let s = fitOf(fieldSet, fact);
@@ -376,13 +436,17 @@ export async function analyze(q, { up, signal, now = new Date() }) {
         const l = fact.fl || fact.fline;
         const due = DUE.test(fact.fl) || (!fact.label && DUE.test(fact.fline)) || fitOf(fieldSet, fact) > 0;
         if (!due || NOT_DUE.test(l)) continue;
-        for (const d of fact.dates) { const k = +d; if (seen.has(k)) continue; seen.add(k); all.push({ x, fact, d }); }
+        // a duration ("del 01/09/2026 al 31/08/2027"): it ends on its last date
+        const ds = /(duracion|duration|duree|laufzeit|durata|duracao|periodo|period|vigencia|validez|validity)/.test(l) && fact.dates.length > 1 ? [fact.dates.at(-1)] : fact.dates;
+        for (const d of ds) { const k = +d; if (seen.has(k)) continue; seen.add(k); all.push({ x, fact, d }); }
       }
     }
     if (!all.length) { th.fail(s2, S("I did not find deadlines in these documents")); th.close(); up({ busy: "" }); return false; }
     th.done(s2, S("Found {0} deadlines in {1} of {2} documents", all.length, new Set(all.map(y => y.x.f.id)).size, docs.length));
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const moneyOfDoc = (x) => { const f = x.facts.find(y => y.money && TOTAL_L.test(y.fl || y.fline) && !NOT_TOTAL.test(y.fl)); return f ? f.money : null; };
+    const payOf = new Map();
+    for (const x of docs) { const due = await amountToPay(x.f); if (due) payOf.set(x.f.id, { v: due.v, cur: due.cur }); }
+    const moneyOfDoc = (x) => payOf.get(x.f.id) || (() => { const f = x.facts.find(y => y.money && TOTAL_L.test(y.fl || y.fline) && !NOT_TOTAL.test(y.fl)); return f ? f.money : null; })();
     const rowOf = (y, withMoney) => ({ cells: [shortName(y.x.f.name), day(y.d), when(y.d, now), ...(withMoney ? [(() => { const m = moneyOfDoc(y.x); return m ? money(m) : ""; })()] : []), String(y.fact.p + 1)], go: go(y.x, y.fact) });
     const cols = (withMoney) => [S("Document"), S("Date"), S("When"), ...(withMoney ? [S("Amount")] : []), S("Page")];
     const future = all.filter(y => y.d >= today).toSorted((a, b) => a.d - b.d), past = all.filter(y => y.d < today).toSorted((a, b) => b.d - a.d);
@@ -414,7 +478,8 @@ export async function analyze(q, { up, signal, now = new Date() }) {
         if (future.length) text += " " + S("The next one to come is «{0}», on {1}.", shortName(future[0].x.f.name), day(future[0].d));
       }
     } else {
-      const inR = all.filter(y => y.d >= q.range.from && y.d <= q.range.to).toSorted((a, b) => a.d - b.d);
+      const renew = /\b(renov\w*|renew\w*|renouvel\w*|erneuer\w*|verlanger\w*|verlaenger\w*|rinnov\w*|caduc\w*|expir\w*|se acaba\w*|terminan?|end|ends)\b/.test(fold(q.text));
+      const inR = all.filter(y => y.d >= q.range.from && y.d <= q.range.to && (!renew || !/(cargo|direct debit|domicili|pay by|payment|pago|zahl|abbuchung|addebito|bill|factura|rechnung|fattura|fatura)/.test(y.fact.fline))).toSorted((a, b) => a.d - b.d);
       const span = (q.range.say ? S(...q.range.say) + " " : "") + "(" + S("from {0} to {1}", day(q.range.from), day(q.range.to)) + ")";
       if (!inR.length) {
         const nx = future.find(y => y.d > q.range.to);
@@ -480,3 +545,37 @@ export async function analyze(q, { up, signal, now = new Date() }) {
 }
 
 export { rangeOf, condOf };
+
+// the one amount to pay of a document ("Amount due €76.53", "Total a pagar 64,20 €"): not the last bill, not the
+// savings, not a credit; the label that says "to pay" first, then "due", then "total"; an amount of 0 only if alone
+const PAY1 = /\b(amount due|total due|amount to pay|balance due|to pay|a pagar|importe total|total factura|total a pagar|importe a pagar|total importe|zahlbetrag|zu zahlen|rechnungsbetrag|endbetrag|montant a payer|net a payer|total a payer|montant du|da pagare|totale da pagare|importo dovuto|valor a pagar|total a pagar|montante a pagar)\b/;
+const PAY2 = /\b(due|amount|pagar|total|importe|gesamt\w*|betrag|montant|totale|importo|valor)\b/;
+const NOT_PAY = /\b(last bill|previous|anterior|pasada|savings?|ahorro|descuento|discount|credit|\bcr\b|paid|pagado|payment received|pago recibido|abonado|iva|vat|tax|tva|mwst|subtotal|base imponible|deposit|fianza|economie|ersparnis|risparmio|poupanca)\b/;
+export async function amountToPay(f) {
+  const facts = await factsOf(f);
+  let best = null, bs = -99;
+  for (const [i, x] of facts.entries()) {
+    if (!x.money) continue;
+    const before = facts[i - 1] && facts[i - 1].p === x.p && !facts[i - 1].money ? facts[i - 1].fline : "";
+    const l = fold((x.label || "") + " " + x.line + (x.label || /\p{L}{4,}/u.test(x.line.replace(/eur|usd|gbp/gi, "")) ? "" : " " + before));
+    let s = PAY1.test(l) ? 6 : PAY2.test(l) ? 3 : 0;
+    if (NOT_PAY.test(l)) s -= 6;
+    if (/\bcr\b/.test(x.fline)) s -= 4;
+    if (x.money.v === 0) s -= 2.5;
+    if (x.p === 0) s += 0.5;
+    if (s > bs) { bs = s; best = x; }
+  }
+  if (!best || bs < 1) return null;
+  const raw = (best.value.match(/(?:€|eur|\$|£|usd|gbp)\s?\d[\d.,\u00a0\u202f ]*\d|\d[\d.,\u00a0\u202f ]*\d\s?(?:€|eur\b|euros?\b|\$|£)/i) || best.value.match(/\d[\d.,]*\d/) || [best.value])[0].trim();
+  const bi = facts.indexOf(best), prevL = facts[bi - 1] && facts[bi - 1].p === best.p && !facts[bi - 1].money ? facts[bi - 1].line : "";
+  const label = best.label || (/\p{L}{4,}/u.test(best.line.replace(/eur|usd|gbp/gi, "")) ? best.line.replace(raw, "").trim() : prevL);
+  return { raw, v: best.money.v, cur: best.money.cur, p: best.p, label: label.slice(0, 60), line: best.line };
+}
+export { factsOf };
+
+// an amount of a month, and its year ("Renta mensual: 950,00 €" -> 11.400,00 €)
+export function moneyOf12(line) {
+  const m = moneyOf(line, line);
+  if (!m) return null;
+  return { month: money(m), year: money({ v: m.v * 12, cur: m.cur }) };
+}

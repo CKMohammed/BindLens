@@ -166,7 +166,8 @@ async function remind({ text, up, signal, sk }) {
   let what = raw.replace(/^[\s¿¡]*(?:bindex[,:]?\s+)?(?:por favor[,]?\s+)?(?:rappelle-moi(?: de| d['’])?|rappelez-moi(?: de)?|fais-moi penser à|erinnere mich(?: daran)?|ricordami(?: di)?|lembra-me(?: de)?|lembre-me(?: de)?|avisa-me(?: para)?|recu[eé]rdame|av[ií]same|pon(?:me)? un (?:aviso|recordatorio)|cr[eé]a(?:me)? un (?:aviso|recordatorio)|a[nñ]ade un recordatorio|(?:cr[eé]a|a[nñ]ade|agrega|pon|apunta)(?:me)? (?:una |otra )?(?:nueva )?tarea|apunta(?:me)?|remind me|alert me|set (?:a |up a )?reminder|add a reminder|(?:add|create|make|new) (?:a |another )?(?:new )?task)\s*(?:de que|que|de|del|para|to|about|that|:)?\s*/i, "");
   // "N días antes de que venza el seguro": the date of that thing, in the documents
   let due = null, source = null, basis = null;
-  const rel = /(\d{1,3}|un|una|one|a)\s+(dias?|semanas?|mes(?:es)?|days?|weeks?|months?)\s+(?:antes|before)\s+(?:de\s+que\s+|de\s+|del\s+|that\s+|the\s+|of\s+)?(.+)$/.exec(t);
+  // "el día antes de que venza", "the day before it is due": one day
+  const rel = /(\d{1,3}|un|una|one|a|el|la|the)\s+(dias?|semanas?|mes(?:es)?|days?|weeks?|months?)\s+(?:antes|before)\s+(?:de\s+que\s+|de\s+|del\s+|that\s+|the\s+|of\s+|it\s+)?(.+)$/.exec(t);
   const explicit = parseDatesAt(raw).map(x => x.date).filter(Boolean);
   if (rel) {
     const n = /^\d/.test(rel[1]) ? +rel[1] : 1, u = /sem|week/.test(rel[2]) ? 7 : /mes|month/.test(rel[2]) ? 30 : 1;
@@ -179,7 +180,7 @@ async function remind({ text, up, signal, sk }) {
     const place = scopeFor(raw, "auto", sk && sk.slots && sk.slots.docName ? { docName: sk.slots.docName } : null);
     const first = await ensure(place.list, { cachedOnly: true });
     if (first.unread.length) await readRest(first.unread, { signal });
-    const q = [{ t: about, w: 1.2 }, ...otherNames(about).map(x => ({ t: x, w: 0.6 })), { t: "vencimiento caducidad expira renovacion fecha expiry renewal due date", w: 0.5 }];
+    const q = [{ t: about, w: 1.2 }, ...otherNames(about).map(x => ({ t: x, w: 0.6 })), { t: "vencimiento caducidad expira renovacion fecha expiry renewal due date cargo fecha de cargo fecha limite", w: 0.5 }];
     const res = await search(place.list, { q, k: 10, perFile: 4 });
     const now = Date.now();
     let best = null;
@@ -188,7 +189,8 @@ async function remind({ text, up, signal, sk }) {
       for (const d of parseDatesAt(txt)) {
         const near = txt.slice(Math.max(0, d.at - 90), d.end + 40);
         const inName = named.filter(w => w.length > 2 && fold(h.fn).includes(w)).length;
-        const score = (EXPIRY.test(fold(near)) ? 2 : 0) + (d.date.getTime() > now ? 1.5 : 0) + h.s / 10 + Math.min(inName, 3) * 1.5;
+        const fn = fold(near);
+        const score = (EXPIRY.test(fn) || /(cargo|direct debit|domicili|fecha limite|pay by|zahlbar|abbuchung|addebito|echeance|prazo|due date|vencimiento)/.test(fn) ? 2 : 0) - (/(emision|bill date|issued|periodo|period|efecto)/.test(fn) ? 1.5 : 0) + (d.date.getTime() > now ? 1.5 : 0) + h.s / 10 + Math.min(inName, 3) * 1.5;
         if (!best || score > best.score) best = { score, date: d.date, h, near };
       }
     }
@@ -244,6 +246,13 @@ const KINDS = [
 ];
 const RE_KIND = { dates: () => RE.Dates, money: () => RE.Money || RE.Amounts, emails: () => RE.Emails, phones: () => RE.Phones, iban: () => RE.IBAN || /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}\b/g, percent: () => /\b\d{1,3}(?:[.,]\d+)?\s?%/g };
 
+// "haz un círculo", "rodea", "circle", "entoure", "umkreise", "cerchia", "faz um círculo"; "un recuadro", "box"
+export const CIRCLE_RE = /\b(circulos?|circulo|rodea\w*|rodear|encierra\w*|circle\w*|ring around|entoure\w*|cercle|encercle\w*|umkreis\w*|einkreis\w*|kreise\w*|kreis um|cerchi\w*|circonda\w*|circul[ao]\w*|circunda\w*|faz um circulo)\b/;
+export const BOX_RE = /\b(recuadr\w*|enmarca\w*|cuadro alrededor|box around|put a box|draw a box|a box|rectangle|encadre\w*|cadre autour|rahmen um|umrahme\w*|riquadr\w*|incornicia\w*|caixa a volta|enquadr\w*)\b/;
+// "lo que hay que pagar", "el precio final", "amount due", "montant à payer", "Zahlbetrag", "da pagare", "valor a pagar"
+export const DUE_PAY_RE = /\b(den ich (?:zahlen|bezahlen) muss|que je dois payer|che devo pagare|que tenho de pagar|que debo pagar|que hay que pagar|that i (?:have to|must) pay|lo que (?:hay|tengo|tienes) que pagar|lo que (?:debo|debes|se debe)|(?:importe|total|cantidad|precio|valor) (?:a pagar|final|total|de la factura)|a pagar|precio final|el total|total final|amount (?:due|to pay|payable)|total (?:due|to pay|payable|amount)|balance due|(?:what|how much) (?:i|we) (?:owe|have to pay|must pay)|to pay|final (?:amount|price)|grand total|montant (?:a payer|du|total)|total a payer|net a payer|ce que je dois|a payer|zahlbetrag|zu zahlen|endbetrag|gesamtbetrag|rechnungsbetrag|was ich zahlen muss|da pagare|importo (?:dovuto|totale|da pagare)|totale da pagare|quello che devo pagare|valor (?:a pagar|total)|total a pagar|o que (?:tenho|devo) (?:de )?pagar)\b/;
+function shapeOf(t) { return CIRCLE_RE.test(t) ? "Circle" : BOX_RE.test(t) ? "Square" : null; }
+
 function markTarget(sk, text) {
   const quoted = [...String(text).matchAll(/["“«']([^"”»']{2,80})["”»']/g)].map(m => m[1].trim());
   let rest = fold(sk.rest || "");
@@ -256,6 +265,7 @@ function markTarget(sk, text) {
     .replace(/^\s*(todos?|todas?|all|every|each|cada|las|los|el|la|the|me|lo|la palabra|las palabras|the words?)\b\s*/g, " ")
     .replace(/\s+/g, " ").trim();
   if (quoted.length) return { words: quoted, kind: null, color, type, label: quoted.join(", ") };
+  if (DUE_PAY_RE.test(rest) || DUE_PAY_RE.test(fold(text))) return { words: [], kind: "due", color, type, label: S("what has to be paid") };
   const kind = (KINDS.find(([re]) => re.test(rest)) || [])[1] || null;
   const only = kind === "dates" && /venc|caduc|plazo|expir|deadline|due|renov/.test(rest) ? EXPIRY : null;   // "fechas de vencimiento": only dates about expiry
   const words = kind ? [] : [rest.replace(/^(?:de|del|of|about|sobre)\s+/, "").trim()].filter(w => w.length > 1);
@@ -317,6 +327,14 @@ function targetOf(sl) {
 }
 async function mark(sk, { text, up, signal, prev }) {
   let tg = sk.slots ? targetOf(sk.slots) : markTarget(sk, text);
+  const ft = fold(text);
+  if (tg.kind !== "due" && DUE_PAY_RE.test(ft) && !(tg.words.length && /[«"“]/.test(text))) tg = { ...tg, words: [], kind: "due", label: S("what has to be paid") };
+  const shape = shapeOf(ft);
+  if (shape) tg = { ...tg, type: shape, color: (sk.slots && sk.slots.color) || COLORS.some(([re]) => re.test(ft)) ? tg.color : [0.86, 0.12, 0.12] };
+  // "haz un círculo sobre el total" with nothing else: the total to pay
+  if (shape && !tg.kind && !tg.words.length) tg = { ...tg, kind: "due", label: S("what has to be paid") };
+  // a circle around "the amount" is around the one to pay, unless every one is asked for
+  if (shape && tg.kind === "money" && !/\b(todos|todas|cada|all|every|each|tous|toutes|alle|jeden|tutti|tutte|ogni|todos|todas)\b/.test(ft)) tg = { ...tg, kind: "due", label: S("what has to be paid") };
   // "hazlo tú", "subráyalas": what to mark is in the request before (the understanding already did it, when it ran)
   if (!tg.kind && !tg.words.length && prev && prev.text && prev.text !== text && (!sk.slots || sk.u?.followUp)) {
     const before = markTarget({ verb: sk.verb, rest: fold(prev.text) }, prev.text);
@@ -360,7 +378,15 @@ async function mark(sk, { text, up, signal, prev }) {
       if (byPage.has(key) || total >= MAX) return;
       byPage.set(key, 1);
       try {
-        const i = await call("addAnnot", d.key, page, { type: tg.type, quads, color: tg.color, subject: "Bindex" });
+        let spec = { type: tg.type, quads, color: tg.color, subject: "Bindex" };
+        if (tg.type === "Circle" || tg.type === "Square") {
+          const pts = (Array.isArray(quads[0]) ? quads.flat() : quads);
+          const xs = pts.filter((v, k) => k % 2 === 0), ys = pts.filter((v, k) => k % 2 === 1);
+          const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+          const px = tg.type === "Circle" ? Math.max(8, (x1 - x0) * 0.18) : 4, py = tg.type === "Circle" ? Math.max(6, (y1 - y0) * 0.45) : 3;
+          spec = { type: tg.type, rect: [x0 - px, y0 - py, x1 + px, y1 + py], color: tg.color, width: 2.2, subject: "Bindex" };
+        }
+        const i = await call("addAnnot", d.key, page, spec);
         done.push({ f, page, i });
         touched.add(page);
         total++; here++;
@@ -373,7 +399,7 @@ async function mark(sk, { text, up, signal, prev }) {
     try {
       const w = await wordsOf(f);
       hasWords = (w?.pages || []).some(t => String(t || "").trim().length > 2);
-      for (const [page, ws] of (w?.words || []).entries()) {
+      for (const [page, ws] of (tg.kind === "due" ? [] : (w?.words || [])).entries()) {
         if (only && !only.has(page)) continue;
         for (const quads of findOnPage(ws, tg)) { if (total >= MAX) break; await put(page, quads); }
         if (signal?.aborted) break;
@@ -384,7 +410,12 @@ async function mark(sk, { text, up, signal, prev }) {
     if (!hasWords) { scans.push(f.name); continue; }
     // the strings to find: the words asked for, or every date / amount / email... on the pages
     let needles = tg.words.map(w => ({ s: w }));
-    if (tg.kind) {
+    if (tg.kind === "due") {
+      const { amountToPay } = await import("./analyst.js");
+      const due = await amountToPay(f);
+      needles = due ? [{ s: due.raw, p: due.p }] : [];
+      if (due) tg.found = tg.found || due;
+    } else if (tg.kind) {
       const pages = await pagesOf(f);
       const seen = new Set();
       needles = [];
@@ -419,7 +450,24 @@ async function mark(sk, { text, up, signal, prev }) {
   }
   made.set(id, done);
   const what = tg.kind ? tg.label : "«" + tg.label + "»";
-  const msg = total ? SN(total, "Done: I marked {1} {0} time, in {2} of {3} documents.", "Done: I marked {1} {0} times, in {2} of {3} documents.", total, what, docs, files.length) +
+  // "circle the amount due" with a page that has none (a cover): the bills of the book that have one
+  if (tg.kind === "due" && !total && place.kind === "doc" && currentBook.value) {
+    const { amountToPay } = await import("./analyst.js");
+    const bills = [];
+    for (const f of currentBook.value.files.filter(f => isPdf(f) && !files.some(x => x.f.id === f.id)).slice(0, 80)) { try { if (await amountToPay(f)) bills.push(f); } catch (e) {} }
+    if (bills.length) {
+      const nm = (f) => f.name.replace(/\.[^.]{1,5}$/, "");
+      up({ kind: "choose", understood: "", original: text, text: S("This document has no amount to pay. In which one?"), choose: bills.slice(0, 5).map(f => ({ label: nm(f), say: text.replace(/[.?!\s]+$/, "") + " «" + nm(f) + "»" })) });
+      return;
+    }
+  }
+  if (tg.kind === "due" && tg.found && total) {
+    const verb = tg.type === "Circle" ? S("I circled what has to be paid") : tg.type === "Square" ? S("I put a box around what has to be paid") : S("I marked what has to be paid");
+    up({ kind: "marked", markId: id, count: total, text: `${verb}: ${tg.found.raw}` + (tg.found.label ? ` («${tg.found.label}»)` : "") + `, ${S("page {0}", tg.found.p + 1)}. ` + S("They are saved in the PDFs."),
+      hits: done.slice(0, 1).map(x => ({ f: x.f.id, b: files.find(y => y.f.id === x.f.id)?.b.id, fn: x.f.name, p: x.page, t: tg.found.line || "" })) });
+    return;
+  }
+  const msg = total ? (tg.type === "Circle" ? SN(total, "Done: I circled {1} {0} time, in {2} of {3} documents.", "Done: I circled {1} {0} times, in {2} of {3} documents.", total, what, docs, files.length) : tg.type === "Square" ? SN(total, "Done: I put a box around {1} {0} time, in {2} of {3} documents.", "Done: I put a box around {1} {0} times, in {2} of {3} documents.", total, what, docs, files.length) : SN(total, "Done: I marked {1} {0} time, in {2} of {3} documents.", "Done: I marked {1} {0} times, in {2} of {3} documents.", total, what, docs, files.length)) +
     (total >= MAX ? " " + S("I stopped at {0} marks; ask for fewer words or one document.", MAX) : "") + " " + S("They are saved in the PDFs.")
     : scans.length === files.length ? SN(scans.length, "\"{1}\" is a scan without words yet, so I cannot find anything in it. Open it and choose Read the words (scanned pages), then ask me again.", "These are scans without words yet: {1}. Open them and choose Read the words (scanned pages), then ask me again.", scans.length, scans.slice(0, 3).join(", "))
     : S("I did not find {0} in {1}.", what, place.label);

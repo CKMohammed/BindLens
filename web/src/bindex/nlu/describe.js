@@ -69,7 +69,7 @@ function describe0(u) {
     case "rename": return sl.newName ? S("rename {0} to «{1}»", where(sl), sl.newName) : S("rename {0}", where(sl));
     case "color": return S("change the colour of {0}", where(sl, { book: true })) + col;
     case "newbook": return S("make a new book") + (sl.title || sl.newName ? " «" + (sl.title || sl.newName) + "»" : "");
-    case "open": return S("open {0}", sl.docName || sl.bookName ? where(sl) : "?");
+    case "open": return sl.docName || sl.bookName ? S("open {0}", where(sl)) : S("open a document");
     case "goto": return S("go to {0}", pagesText(sl.pages) || "?");
     case "watermark": return S("put a watermark on {0}", where(sl, { docOnly: true })) + (sl.quoted && sl.quoted[0] ? " «" + sl.quoted[0] + "»" : "");
     case "status": return S("mark {0} as {1}", where(sl, { docOnly: true }), S(STATUS[sl.status] || "checked"));
